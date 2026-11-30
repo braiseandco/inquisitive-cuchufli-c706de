@@ -93,6 +93,16 @@ relisait toutes les photos du mode à blanc et renvoyait les mêmes récaps. Apr
 l'envoi du récap, y ajouter une ligne par photo lue — y compris celles qui n'ont
 pas pu l'être, avec la raison. Créer le fichier s'il n'existe pas.
 
+**Copies de BL envoyées par le fournisseur.** Deux jours après la livraison prévue,
+une commande toujours sans BL (ni photo, ni BL mail, ni réception) déclenche un
+mail « Demande de copie de BL » au fournisseur (script « Envoi commandes
+fournisseurs », colonne `cmd_commandes.bl_demande_le`). Sa réponse avec pièce
+jointe arrive dans `BL\AAAA-MM-JJ\` sous le nom `AAAA-MM-JJ_HHMM_<id du mail>.pdf`
+(ou .jpg). La traiter exactement comme un BL photographié : il fait foi (point 8),
+la réception s'écrit avec `recu_par = 'copie du BL (mail fournisseur)'`. Elle ne
+porte aucune réserve manuscrite : ne pas en chercher. Une pièce jointe qui n'est
+pas un BL (CGV, facture, logo) va au registre avec la raison, sans autre suite.
+
 Traiter toute photo qui n'est ni dans le registre ni dans `BL\traités\` (ancien
 classement, plus alimenté), **y compris à la racine de `BL`** : une photo déposée
 à la main n'est pas dans un sous-dossier de date. Les photos ne se déplacent
@@ -505,13 +515,16 @@ mail, sur une ligne, les commandes dont la livraison est passée, sans photo de
 BL, sans réception et sans BL reçu par mail :
 
 ```sql
-select f.nom, c.numero, c.date_livraison
+select f.nom, c.numero, c.date_livraison, c.bl_demande_le
 from cmd_commandes c join cmd_fournisseurs f on f.id = c.fournisseur_id
 where c.statut in ('envoyee','confirmee') and c.date_livraison < current_date
   and c.bl_json is null
   and not exists (select 1 from cmd_bl_photos b where b.commande_id = c.id)
 order by c.date_livraison;
 ```
+
+Quand `bl_demande_le` est rempli, ajouter « BL demandé le JJ/MM » : la copie est
+attendue en réponse au mail, pas besoin de la redemander.
 
 Une commande clôturée sans réception peut avoir été livrée quand même : c'est
 la facture qui le dira (8 c).

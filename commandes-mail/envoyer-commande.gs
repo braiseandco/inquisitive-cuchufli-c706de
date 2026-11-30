@@ -127,6 +127,47 @@ function cmRep(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
+/* ─── Relance BL : 2 jours après la livraison prévue, toujours pas de BL ───
+   bl_a_demander() (Supabase) écarte les commandes reçues, celles dont une photo attend la
+   routine et celles dont le BL est déjà arrivé par mail. Un mail par fournisseur, une seule
+   fois par commande (bl_demande_le). Le mot « BL » dans l'objet compte : la réponse avec
+   pièce jointe est rangée dans Drive / BL par rangerLesBl (bl-photos/gmail-vers-drive.gs),
+   où la routine du PC la lit comme une photo. */
+function relancerBl(essai) {
+  const tz = 'Europe/Paris', jour = function (d) { return Utilities.formatDate(new Date(d), tz, 'EEEE dd/MM').replace(/^\w+/, function (j) { return CM_JOURS[j] || j; }); };
+  const parFournisseur = {};
+  cmSb('rpc/bl_a_demander', 'post', {}).forEach(function (c) { (parFournisseur[c.email] = parFournisseur[c.email] || []).push(c); });
+  Object.keys(parFournisseur).forEach(function (email) {
+    const cs = parFournisseur[email], f = cs[0];
+    const liste = cs.map(function (c) {
+      return '• livraison prévue le ' + jour(c.date_livraison + 'T12:00:00') + (c.date_commande ? ' (commande envoyée le ' + jour(c.date_commande) + ')' : '');
+    }).join('\n');
+    const texte = 'Bonjour,\n\nNous ne retrouvons pas le bon de livraison ' + (cs.length > 1 ? 'des livraisons suivantes' : 'de la livraison suivante') +
+      (f.numero_client ? ' (client ' + f.numero_client + ')' : '') + ' :\n\n' + liste +
+      '\n\nPourriez-vous nous en renvoyer une copie (PDF ou photo) en réponse à ce mail ?\n' +
+      'Si une livraison n\'a pas eu lieu, merci de nous le dire en réponse.\n\nMerci,\nBraise & Co\n174 av. de la Côte d\'Argent, 33380 Biganos';
+    const sujet = 'Demande de copie de BL — Braise & Co Biganos';
+    if (essai) {
+      GmailApp.sendEmail(CM_RESTO, '[ESSAI] ' + sujet + ' (pour ' + f.fournisseur + ', ' + email + ')', texte, { name: 'Braise & Co Biganos' });
+      return;
+    }
+    GmailApp.sendEmail(email, sujet, texte, { cc: [CM_RESTO, f.email_cc].filter(Boolean).join(','), name: 'Braise & Co Biganos' });
+    const ids = cs.map(function (c) { return c.id; }).join(',');
+    cmSb('cmd_commandes?id=in.(' + ids + ')', 'patch', { bl_demande_le: new Date().toISOString() });
+  });
+  console.log(Object.keys(parFournisseur).length + ' fournisseur(s) ' + (essai ? '(essai, rien marqué)' : 'relancé(s)'));
+}
+const CM_JOURS = { Monday: 'lundi', Tuesday: 'mardi', Wednesday: 'mercredi', Thursday: 'jeudi', Friday: 'vendredi', Saturday: 'samedi', Sunday: 'dimanche' };
+
+function essaiRelanceBl() { relancerBl(true); }
+
+// Une fois : tous les jours à 9h, sauf le dimanche (testé dans la fonction)
+function installerRelanceBl() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'relanceBlDuJour') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('relanceBlDuJour').timeBased().everyDays(1).atHour(9).inTimezone('Europe/Paris').create();
+}
+function relanceBlDuJour() { if (new Date().getDay() !== 0) relancerBl(false); }
+
 // À lancer une fois depuis l'éditeur : autorise Gmail + UrlFetch et envoie un essai à la boîte du restaurant
 function essai() {
   const o = cmSb('cmd_commandes?statut=neq.brouillon&select=id&order=date_commande.desc&limit=1')[0];
