@@ -686,7 +686,7 @@ async function cuiPhotoBL(commandeId, input) {
   if (file) cuiEnvoyerPhoto(commandeId, file);
 }
 
-async function cuiEnvoyerPhoto(commandeId, file) {
+async function cuiEnvoyerPhoto(commandeId, file, suite) {
   const o = commandeId && CUI.orders.find(x => x.id === commandeId);
   const s = o && cuiSup(o.fournisseur_id);
   cuiToast('Envoi de la photo…');
@@ -708,6 +708,7 @@ async function cuiEnvoyerPhoto(commandeId, file) {
       if (cui$('cui-o-photos')) cuiOpenOrder(commandeId);
     }
     if (!cui$('cui-home').classList.contains('hidden')) cuiRenderHome();
+    if (suite && commandeId) return cuiProposerPageSuivante(commandeId);
     cuiToast(s ? `✓ Photo rattachée à ${s.nom}` : '✓ Photo enregistrée');
   } catch (e) { console.error(e); cuiToast("La photo n'est pas partie — réessayez"); }
 }
@@ -728,7 +729,7 @@ function cuiPhotoAccueil(input) {
   if (!file) return;
   const { jour, recents } = cuiBlAttendus();
   const seule = jour.length === 1 ? jour[0] : !jour.length && recents.length === 1 ? recents[0] : null;
-  if (seule) return cuiEnvoyerPhoto(seule.id, file);
+  if (seule) return cuiEnvoyerPhoto(seule.id, file, true);
   CUI._photoEnAttente = file;
   const d = CUI._dernierBl && Date.now() - CUI._dernierBl.t < 15 * 60e3 ? CUI._dernierBl.id : null;
   const liste = recents.slice().sort((a, b) => (b.id === d) - (a.id === d));
@@ -741,7 +742,22 @@ function cuiPhotoAccueil(input) {
 }
 function cuiPhotoChoix(id) {
   const file = CUI._photoEnAttente; CUI._photoEnAttente = null; cuiCloseModal();
-  if (file) cuiEnvoyerPhoto(id, file);
+  if (file) cuiEnvoyerPhoto(id, file, true);
+}
+// BL de 2 ou 3 pages : la page suivante va droit sur la même commande, sans repasser par le choix
+function cuiProposerPageSuivante(id) {
+  const o = CUI.orders.find(x => x.id === id), s = (o && cuiSup(o.fournisseur_id)) || {};
+  const n = cuiPhotosDe(id).length;
+  cuiModal(`✓ Photo rattachée à ${cuiEsc(s.nom || '?')}`, `
+    <div class="prod-meta" style="margin-bottom:12px">${n} photo${n > 1 ? 's' : ''} pour cette livraison. Le BL a une autre page ?</div>
+    <input type="file" accept="image/*" capture="environment" id="cui-page-suivante" style="display:none" onchange="cuiPageSuivante('${id}', this)">
+    <button class="btn-primary" style="width:100%;margin-bottom:8px;padding:14px" onclick="document.getElementById('cui-page-suivante').click()">📷 Page suivante</button>
+    <div class="modal-actions"><button class="btn-close" onclick="cuiCloseModal()">Terminé</button></div>`);
+}
+function cuiPageSuivante(id, input) {
+  const file = input.files && input.files[0]; input.value = '';
+  if (!file) return;
+  cuiCloseModal(); cuiEnvoyerPhoto(id, file, true);
 }
 
 async function cuiVoirPhoto(path) {
