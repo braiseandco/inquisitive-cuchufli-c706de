@@ -128,6 +128,11 @@ where b.path like '%' || '<nom du fichier>';
 Une photo venue du mail n'a pas de fiche : là, **la commande est à retrouver**
 (point 3).
 
+Une photo `A-RETROUVER_<horodatage>.jpg` vient du bouton « Photo du BL » de l'accueil,
+l'employé n'a pas su dire de quelle livraison il s'agit : sa fiche existe mais
+`commande_id` est vide. Retrouver la commande (point 3), puis renseigner
+`commande_id` sur la fiche en même temps que `traite_at`.
+
 **BL complémentaire** : une photo prise *après* la réception de sa commande
 (`b.created_at > c.date_reception`) est la livraison du manquant (ex. Mericq
 BC261001-04, manquant livré le 03/10/2026). La recouper avec les seules lignes

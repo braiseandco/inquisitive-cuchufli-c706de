@@ -515,6 +515,8 @@
 <div class="panel" id="panel-cuisine">
   <div id="cui-home">
     <div id="cui-rappels"></div>
+    <input type="file" accept="image/*" capture="environment" id="cui-photo-accueil" style="display:none" onchange="cuiPhotoAccueil(this)">
+    <button class="btn-primary" style="display:block;width:calc(100% - 32px);margin:8px 16px 4px;padding:14px;text-align:center" onclick="document.getElementById('cui-photo-accueil').click()">📷 Photo du BL<div id="cui-photo-bl-sub" style="font-size:12px;font-weight:400;opacity:.85;margin-top:2px"></div></button>
     <div class="cat-label">Fournisseurs</div>
     <div class="cui-grid" id="cui-grid"></div>
     <div class="cat-label" style="display:flex;justify-content:space-between;align-items:center">Dernières commandes <button class="cui-link" onclick="cuiOpenHistory()">Tout voir ›</button></div>
@@ -919,7 +921,7 @@
 </div>
 
 <script>
-const APP_VERSION = '2026-11-26.1';
+const APP_VERSION = '2026-12-03.1';
 window.APP_VERSION = APP_VERSION;
 
 /* ═══════════════ SUPABASE ═══════════════ */

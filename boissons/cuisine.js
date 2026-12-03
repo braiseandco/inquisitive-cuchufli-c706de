@@ -163,6 +163,8 @@ function cuiRenderSupRappel() {
 }
 function cuiRenderHome() {
   const rap = cuiRappels();
+  const att = cuiBlAttendus();
+  cui$('cui-photo-bl-sub').textContent = att.jour.length ? 'Livraison du jour : ' + att.jour.map(o => (cuiSup(o.fournisseur_id) || {}).nom).join(', ') : 'Prenez la photo, l’appli trouve la commande';
   cui$('cui-rappels').innerHTML = rap.length ? `<div class="alert-banner" style="margin:4px 16px 8px;display:flex;align-items:center;gap:10px;cursor:pointer" onclick="cuiOuvrirRappel('${rap[0].id}')"><span style="font-size:20px">⏰</span><span style="flex:1"><b>À commander aujourd'hui</b> : ${rap.map(s => (s.emoji || '') + ' ' + cuiEsc(s.nom)).join(', ')}</span><span>›</span></div>` : '';
   cui$('cui-grid').innerHTML = CUI.sups.filter(s => s.actif !== false).map(s => {
     const rappel = rap.includes(s);
@@ -681,24 +683,65 @@ function cuiReduireImage(file) {
 
 async function cuiPhotoBL(commandeId, input) {
   const file = input.files && input.files[0]; input.value = '';
-  if (!file) return;
-  const o = CUI.orders.find(x => x.id === commandeId);
+  if (file) cuiEnvoyerPhoto(commandeId, file);
+}
+
+async function cuiEnvoyerPhoto(commandeId, file) {
+  const o = commandeId && CUI.orders.find(x => x.id === commandeId);
+  const s = o && cuiSup(o.fournisseur_id);
   cuiToast('Envoi de la photo…');
   try {
     const blob = await cuiReduireImage(file).catch(() => file);
-    const path = `bl/${cuiIso(Date.now())}/${(o && o.numero ? o.numero : commandeId).replace(/[^\w-]/g, '')}_${Date.now()}.jpg`;
+    const nom = o && o.numero ? o.numero.replace(/[^\w-]/g, '') : commandeId || 'A-RETROUVER';
+    const path = `bl/${cuiIso(Date.now())}/${nom}_${Date.now()}.jpg`;
     const r = await fetch(`${SB_URL}/storage/v1/object/factures/${path}`, {
       method: 'POST',
       headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'image/jpeg' },
       body: blob
     });
     if (!r.ok) throw new Error(await r.text());
-    const [row] = await cuiPOST('cmd_bl_photos', { commande_id: commandeId, path, prise_par: cuiWho() || null });
+    const [row] = await cuiPOST('cmd_bl_photos', { commande_id: commandeId || null, path, prise_par: cuiWho() || null });
     CUI.photos.unshift(row);
-    const rec = cui$('cui-r-photos'); if (rec) rec.innerHTML = cuiPhotosHtml(commandeId);
-    if (cui$('cui-o-photos')) cuiOpenOrder(commandeId);
-    cuiToast('✓ Photo enregistrée');
+    if (commandeId) {
+      CUI._dernierBl = { id: commandeId, t: Date.now() };
+      const rec = cui$('cui-r-photos'); if (rec) rec.innerHTML = cuiPhotosHtml(commandeId);
+      if (cui$('cui-o-photos')) cuiOpenOrder(commandeId);
+    }
+    if (!cui$('cui-home').classList.contains('hidden')) cuiRenderHome();
+    cuiToast(s ? `✓ Photo rattachée à ${s.nom}` : '✓ Photo enregistrée');
   } catch (e) { console.error(e); cuiToast("La photo n'est pas partie — réessayez"); }
+}
+
+/* ─── Bouton « Photo du BL » de l'accueil ───
+   Photo d'abord, commande ensuite : une seule livraison attendue aujourd'hui (ou, à défaut,
+   depuis 3 jours) et la photo s'y rattache seule. Sinon un tap sur le fournisseur ; « Je ne
+   sais pas » laisse la routine retrouver la commande en lisant le BL. */
+function cuiBlAttendus() {
+  const auj = cuiIso(Date.now()), depuis = cuiIso(Date.now() - 3 * 864e5);
+  const ouvertes = CUI.orders.filter(o => (o.statut === 'envoyee' || o.statut === 'confirmee') && !o.date_reception && o.date_livraison && o.date_livraison <= auj);
+  const jour = ouvertes.filter(o => o.date_livraison === auj);
+  const recents = ouvertes.filter(o => o.date_livraison >= depuis).sort((a, b) => b.date_livraison.localeCompare(a.date_livraison));
+  return { jour, recents };
+}
+function cuiPhotoAccueil(input) {
+  const file = input.files && input.files[0]; input.value = '';
+  if (!file) return;
+  const { jour, recents } = cuiBlAttendus();
+  const seule = jour.length === 1 ? jour[0] : !jour.length && recents.length === 1 ? recents[0] : null;
+  if (seule) return cuiEnvoyerPhoto(seule.id, file);
+  CUI._photoEnAttente = file;
+  const d = CUI._dernierBl && Date.now() - CUI._dernierBl.t < 15 * 60e3 ? CUI._dernierBl.id : null;
+  const liste = recents.slice().sort((a, b) => (b.id === d) - (a.id === d));
+  const bouton = o => { const s = cuiSup(o.fournisseur_id) || {};
+    return `<button class="btn-secondary" style="width:100%;text-align:left;margin-bottom:8px;padding:12px 14px" onclick="cuiPhotoChoix('${o.id}')">${s.emoji || '📦'} <b>${cuiEsc(s.nom || '?')}</b><div class="prod-meta">${o.id === d ? 'même livraison que la photo précédente' : 'livraison prévue ' + cuiD(o.date_livraison)}</div></button>`; };
+  cuiModal('📷 Ce BL est de quel fournisseur ?', `
+    ${liste.map(bouton).join('') || '<div class="prod-meta" style="margin-bottom:10px">Aucune livraison attendue ces 3 derniers jours.</div>'}
+    <button class="btn-secondary" style="width:100%;margin-bottom:8px;padding:12px 14px" onclick="cuiPhotoChoix(null)">🤷 Je ne sais pas : la routine retrouvera la commande</button>
+    <div class="modal-actions"><button class="btn-close" onclick="CUI._photoEnAttente=null;cuiCloseModal()">Annuler</button></div>`);
+}
+function cuiPhotoChoix(id) {
+  const file = CUI._photoEnAttente; CUI._photoEnAttente = null; cuiCloseModal();
+  if (file) cuiEnvoyerPhoto(id, file);
 }
 
 async function cuiVoirPhoto(path) {
