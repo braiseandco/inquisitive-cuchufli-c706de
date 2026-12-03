@@ -711,6 +711,11 @@ restaurant, rien à signaler.
   Energie » et « Forfait Logistique » Mericq, participation au transport
   Carniato. Ils entrent dans le calcul du total ; ne les signaler que s'ils sont
   nouveaux ou en hausse par rapport à la facture précédente du fournisseur.
+  **Forfait Logistique Mericq** : compté par livraison, 0 €, 6,90 € ou 20 € selon
+  la taille du BL (depuis octobre 2026 : 40,70 = 3 × 6,90 + 20 ; 46,90 = 2 × 20 +
+  6,90). Son total change avec le nombre et la taille des livraisons : ce n'est
+  une hausse que si un montant par livraison sort de 0 / 6,90 / 20 €. Le
+  « +190 % » du 03/12/2026 (facture 47321901) était une fausse alerte.
 - **Le Bihan** : `montant = quantité × prix + droits` (colonne « Dt Droits ») ;
   les prix de l'appli sont droits compris, à la bouteille ou au litre ; les
   consignes et déconsignes sont hors HT (net facture = TTC + consignes −
