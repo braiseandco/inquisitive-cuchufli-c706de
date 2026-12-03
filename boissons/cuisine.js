@@ -400,6 +400,8 @@ async function cuiSendOrder(id, btn) {
   const sms = s.mode_commande === 'sms';
   const libelle = sms ? `📨 Envoyer par SMS à ${s.nom}` : `✉️ Envoyer à ${s.nom}`;
   if (!pending && !confirm(`Renvoyer la commande du ${cuiD(o.date_commande)} à ${s.nom} ?`)) return;
+  const mini = pending && cuiSousMinimum(s, cuiDraftFor(CUI.supId));
+  if (mini && !confirm(`⚠️ APPEL ALEX !\nIL FAUT COMMANDER POUR PLUS DE ${mini.mini} EUROS À CHAQUE COMMANDE.\n\nCommande actuelle : ${cuiEur(mini.total) || '0 €'} HT.\n\nEnvoyer quand même ?`)) return;
   if (btn) { btn.style.pointerEvents = 'none'; btn.textContent = '⏳ Envoi en cours…'; }
   try {
     let cmdId = o.id;
@@ -434,6 +436,17 @@ function cuiSendButtons(o) {
     ${s.email ? `<div style="font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:600">Email · ${cuiEsc(s.email)} · copie ${CUI_CC}${s.email_cc ? ', ' + cuiEsc(s.email_cc) : ''}</div><a class="btn-primary" href="#" onclick="event.preventDefault();cuiSendOrder('${o.id}', this)">✉️ Envoyer à ${cuiEsc(s.nom)}</a>` : '<div class="alert-banner" style="margin:0 0 8px">⚠️ Pas d\'e-mail pour ce fournisseur — renseignez-le via ⚙️.</div>'}
     <button class="btn-secondary" style="margin-top:8px" onclick="cuiCopy('${o.id}')">📋 Copier le texte (WhatsApp…)</button>`;
 }
+// Mericq facture un forfait logistique par livraison : 20 € sous 100 € HT, 6,90 € sous 200 €
+// (factures d'octobre-novembre 2026). Décision du patron le 03/12/2026 : plus de commande sous 200 €.
+const CUI_MINIMUM = [{ re: /mericq/i, ht: 200 }];
+function cuiSousMinimum(s, d) {
+  const m = s && CUI_MINIMUM.find(x => x.re.test(s.nom || '')); const t = (d && cuiOrderTotal(d)) || 0;
+  return m && t < m.ht ? { mini: m.ht, total: t } : null;
+}
+function cuiMinimumHtml(s, d) {
+  const m = cuiSousMinimum(s, d);
+  return m ? `<div class="alert-banner" style="margin:0 0 12px;background:var(--danger);color:#fff;font-weight:800;font-size:15px;text-align:center;line-height:1.35">⚠️ APPEL ALEX !<br>IL FAUT COMMANDER POUR PLUS DE ${m.mini} EUROS À CHAQUE COMMANDE<div style="font-weight:600;font-size:12px;margin-top:4px">Commande actuelle : ${cuiEur(m.total) || '0 €'} HT</div></div>` : '';
+}
 function cuiOpenConfirm() {
   const d = cuiDraftFor(CUI.supId); if (!d || !d.lignes.length) return;
   const s = cuiSup(CUI.supId);
@@ -441,6 +454,7 @@ function cuiOpenConfirm() {
   const defDate = d.date_livraison && d.date_livraison >= mini ? cuiSansLundi(d.date_livraison) : mini;
   CUI._pending = { ...d, numero: cuiNextNumero(), date_livraison: defDate, commande_par: cuiWho(), note: cui$('cui-note').value.trim() };
   cuiModal(`Commander ${cuiEsc(s.nom)}`, `
+    <div id="cui-c-mini">${cuiMinimumHtml(s, d)}</div>
     <div class="modal-section"><div class="ms-label">Livraison prévue (pour le suivi, pas envoyée au fournisseur)</div><input type="date" class="settings-field" id="cui-c-date" value="${defDate}" onchange="cuiChoisirLivraison(this)"></div>
     <div class="modal-section"><div class="ms-label">Produits commandés</div><div id="cui-c-lines">${d.lignes.map(cuiRecapLine).join('')}</div></div>
     <div class="modal-section"><div class="ms-label">Montant HT estimé</div><div class="ms-val" id="cui-c-total">${cuiEur(cuiOrderTotal(d)) || '—'}</div></div>
@@ -472,6 +486,7 @@ function cuiCartQty(pid, delta, val) {
   CUI._pending.lignes = nd.lignes;
   cui$('cui-c-lines').innerHTML = nd.lignes.map(cuiRecapLine).join('');
   cui$('cui-c-total').textContent = cuiEur(cuiOrderTotal(nd)) || '—';
+  cui$('cui-c-mini').innerHTML = cuiMinimumHtml(cuiSup(CUI.supId), nd);
 }
 async function cuiValidate() {
   const d = cuiDraftFor(CUI.supId); if (!d) return;
