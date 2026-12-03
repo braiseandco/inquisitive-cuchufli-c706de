@@ -14,7 +14,7 @@
    Installation : script.google.com → Nouveau projet → coller ce fichier →
    lancer installerDeclencheur() une fois. */
 
-const BL_REQUETE  = 'has:attachment subject:BL newer_than:14d';
+const BL_REQUETE  = 'has:attachment newer_than:14d subject:(BL OR "bon de livraison" OR "bons de livraison")';
 const BL_LABEL    = 'BL rangé';
 const BL_RACINE   = 'BL';
 const BL_TYPES_OK = ['image/jpeg', 'image/jpg', 'image/png', 'application/pdf'];

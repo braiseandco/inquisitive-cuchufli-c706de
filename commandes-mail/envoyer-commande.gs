@@ -127,7 +127,7 @@ function cmRep(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
-/* ─── Relance BL : 2 jours après la livraison prévue, toujours pas de BL ───
+/* ─── Relance BL : chaque lundi, livraisons d'au moins 2 jours toujours sans BL ───
    bl_a_demander() (Supabase) écarte les commandes reçues, celles dont une photo attend la
    routine et celles dont le BL est déjà arrivé par mail. Un mail par fournisseur, une seule
    fois par commande (bl_demande_le). Le mot « BL » dans l'objet compte : la réponse avec
@@ -161,12 +161,12 @@ const CM_JOURS = { Monday: 'lundi', Tuesday: 'mardi', Wednesday: 'mercredi', Thu
 
 function essaiRelanceBl() { relancerBl(true); }
 
-// Une fois : tous les jours à 9h, sauf le dimanche (testé dans la fonction)
+// Une fois : déclencheur quotidien 9h ; la relance ne part que le lundi (testé dans la fonction)
 function installerRelanceBl() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'relanceBlDuJour') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('relanceBlDuJour').timeBased().everyDays(1).atHour(9).inTimezone('Europe/Paris').create();
 }
-function relanceBlDuJour() { if (new Date().getDay() !== 0) relancerBl(false); }
+function relanceBlDuJour() { if (new Date().getDay() === 1) relancerBl(false); }
 
 // À lancer une fois depuis l'éditeur : autorise Gmail + UrlFetch et envoie un essai à la boîte du restaurant
 function essai() {

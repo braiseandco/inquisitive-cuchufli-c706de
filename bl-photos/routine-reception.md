@@ -93,8 +93,8 @@ relisait toutes les photos du mode à blanc et renvoyait les mêmes récaps. Apr
 l'envoi du récap, y ajouter une ligne par photo lue — y compris celles qui n'ont
 pas pu l'être, avec la raison. Créer le fichier s'il n'existe pas.
 
-**Copies de BL envoyées par le fournisseur.** Deux jours après la livraison prévue,
-une commande toujours sans BL (ni photo, ni BL mail, ni réception) déclenche un
+**Copies de BL envoyées par le fournisseur.** Chaque lundi à 9h, une livraison passée depuis
+au moins 2 jours et toujours sans BL (ni photo, ni BL mail, ni réception) déclenche un
 mail « Demande de copie de BL » au fournisseur (script « Envoi commandes
 fournisseurs », colonne `cmd_commandes.bl_demande_le`). Sa réponse avec pièce
 jointe arrive dans `BL\AAAA-MM-JJ\` sous le nom `AAAA-MM-JJ_HHMM_<id du mail>.pdf`
