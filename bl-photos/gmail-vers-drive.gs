@@ -26,8 +26,16 @@ function rangerLesBl() {
   GmailApp.search(BL_REQUETE, 0, 50).forEach(function (fil) {
     let posees = 0;
     fil.getMessages().forEach(function (msg) {
+      // Dès qu'il y a une vraie pièce jointe, les images collées dans le mail sont les
+      // logos de la signature (DS : 5 par mail). Sans pièce jointe, une photo collée
+      // peut être le BL : on la garde. L'index i vient de la liste complète pour que
+      // les noms des fichiers déjà rangés ne changent pas.
+      const jointes = msg.getAttachments({ includeInlineImages: false })
+        .filter(function (pj) { return BL_TYPES_OK.indexOf(pj.getContentType()) !== -1; })
+        .map(blPjCle);
       msg.getAttachments().forEach(function (pj, i) {
         if (BL_TYPES_OK.indexOf(pj.getContentType()) === -1) return;
+        if (jointes.length && jointes.indexOf(blPjCle(pj)) === -1) return;
         const dossier = blDossierDuJour(msg.getDate());
         const nom = blNomFichier(msg, pj, i);
         // Le nom porte l'identifiant du mail : relancer le script ne crée jamais
@@ -54,6 +62,8 @@ function blSousDossier(parent, nom) {
   const trouve = parent.getFoldersByName(nom);
   return trouve.hasNext() ? trouve.next() : parent.createFolder(nom);
 }
+
+function blPjCle(pj) { return pj.getName() + '|' + pj.getSize(); }
 
 function blNomFichier(msg, pj, i) {
   const h = Utilities.formatDate(msg.getDate(), Session.getScriptTimeZone(), 'yyyy-MM-dd_HHmm');
