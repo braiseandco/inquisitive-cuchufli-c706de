@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="../planning-icon-192.png">
 <title>Braise &amp; Co — Planning</title>
 <script>
-const APP_VERSION = '2026-12-09.1';
+const APP_VERSION = '2026-12-09.2';
 window.APP_VERSION = APP_VERSION;
 if('serviceWorker' in navigator){
   // Recharge automatiquement une seule fois quand une nouvelle version prend le contrôle
@@ -580,6 +580,12 @@ html,body{height:100%;overflow:hidden;background:var(--bg);font-family:'Raleway'
     <p style="font-size:10px;color:var(--text-faint);margin:-6px 0 8px;line-height:1.4">
       💡 H/semaine = heures du contrat (35h temps plein ; en dessous, contrat à temps partiel avec la répartition tirée des horaires de base). Salaire net de base = sert à l'estimation salaires. Le loyer est prélevé chaque mois sur le salaire.
     </p>
+    <div id="ficheExtraWrap" style="display:none">
+      <div class="form-label" style="margin:10px 0 4px;color:var(--accent)">Jours de l'extra</div>
+      <p style="font-size:10px;color:var(--text-faint);margin:0 0 6px;line-height:1.4">Remplis début et fin du contrat : les jours (sauf lundi) s'ajoutent. 30 min de pause déduites par service. Ils sont placés au planning à l'enregistrement.</p>
+      <div id="ficheExtraJours"></div>
+      <button type="button" class="btn-secondary" style="margin:6px 0 4px;padding:6px 12px" onclick="addExtraJour()">+ Ajouter un service</button>
+    </div>
     <div id="ficheScheduleWrap" style="display:none">
       <div class="form-label" style="margin:10px 0 8px;color:var(--accent)">Horaires par défaut (planning)</div>
       <div class="schedule-grid" id="ficheScheduleGrid"></div>
@@ -676,7 +682,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);font-family:'Raleway'
       <div class="section-title">Employés</div>
       <div style="display:flex;gap:6px">
         <button class="btn-add" onclick="openEmpContrat(null)">+ Salarié (contrat)</button>
-        <button class="btn-add" onclick="openAddEmployee()">+ Extra</button>
+        <button class="btn-add" onclick="openEmpContrat(null, 'Extra')">+ Extra (contrat)</button>
       </div>
     </div>
     <div id="empCardList"></div>
@@ -1864,7 +1870,7 @@ const FICHE_TEXT_FIELDS = {
   contratDpae: 'date_dpae', contratVisite: 'date_visite_medicale',
 };
 
-function openEmpContrat(empId) {
+function openEmpContrat(empId, typeDefaut) {
   contratTargetId = empId;
   const emp = empId ? employees.find(e => e.id === empId) : {};
   if (!emp) { toast('Employé introuvable'); return; }
@@ -1873,7 +1879,7 @@ function openEmpContrat(empId) {
   document.getElementById('contratCivilite').value    = emp.civilite || 'Mr';
   document.getElementById('contratPhone').value       = emp.phone || '';
   document.getElementById('contratNaissance').value   = emp.date_naissance || '';
-  document.getElementById('contratType').value        = emp.type_contrat || (empId ? '' : 'CDI');
+  document.getElementById('contratType').value        = emp.type_contrat || typeDefaut || (empId ? '' : 'CDI');
   document.getElementById('contratDebut').value       = emp.date_arrivee || '';
   document.getElementById('contratFin').value         = emp.date_fin_contrat || '';
   document.getElementById('contratMotif').value       = emp.motif_cdd || 'accroissement';
@@ -1894,6 +1900,8 @@ function openEmpContrat(empId) {
   document.getElementById('ficheScheduleGrid').innerHTML = '';
   document.getElementById('ficheScheduleWrap').style.display = empId ? 'none' : 'block';
   if (!empId) buildScheduleGrid('ficheScheduleGrid', {1: {is_off: true}});
+  document.getElementById('ficheExtraJours').innerHTML = '';
+  extraRangeKey = null;
   toggleFicheType();
   openModal('modalEmpContrat');
 }
@@ -1905,9 +1913,56 @@ function toggleFicheType() {
   document.getElementById('contratCddWrap').style.display = type === 'CDD' ? 'flex' : 'none';
   document.getElementById('contratRemplaceWrap').style.visibility = document.getElementById('contratMotif').value === 'remplacement' ? 'visible' : 'hidden';
   document.getElementById('contratLogeWrap').style.display = document.getElementById('contratLogeChk').checked ? 'flex' : 'none';
-  document.getElementById('btnFicheContrat').style.display = CONTRAT_TYPES_IMPRIMABLES.includes(type) ? '' : 'none';
+  const extra = type === 'Extra';
+  document.getElementById('btnFicheContrat').style.display = (extra || CONTRAT_TYPES_IMPRIMABLES.includes(type)) ? '' : 'none';
+  document.getElementById('ficheExtraWrap').style.display = extra ? 'block' : 'none';
+  document.getElementById('ficheScheduleWrap').style.display = (!contratTargetId && !extra) ? 'block' : 'none';
+  const debut = document.getElementById('contratDebut').value, fin = document.getElementById('contratFin').value;
+  if (extra && debut && `${debut}|${fin}` !== extraRangeKey) {
+    extraRangeKey = `${debut}|${fin}`;
+    const first = readExtraJours()[0];
+    document.getElementById('ficheExtraJours').innerHTML = '';
+    for (let d = new Date(debut + 'T12:00'), n = 0; dateStr(d) <= (fin || debut) && n < 62; d.setDate(d.getDate() + 1), n++)
+      if (d.getDay() !== 1) addExtraJour(dateStr(d), first?.debut, first?.fin);
+  }
   document.getElementById('contratEssai').placeholder =
-    essaiParDefaut(type, document.getElementById('contratDebut').value, document.getElementById('contratFin').value) || '—';
+    essaiParDefaut(type, debut, fin) || '—';
+}
+
+// ── Jours d'un contrat d'extra (fiche salarié) ──
+let extraRangeKey = null;
+function addExtraJour(date, debut, fin) {
+  const last = readExtraJours().slice(-1)[0];
+  const row = document.createElement('div');
+  row.className = 'extra-jour';
+  row.style.cssText = 'display:flex;gap:4px;align-items:center;margin-bottom:6px';
+  row.innerHTML = `<input type="date" class="form-input" style="flex:1 1 0;min-width:0;padding:8px 6px" value="${date || last?.date || ''}">
+    <input type="time" class="time-input" style="width:78px;padding:6px 3px" value="${debut || last?.debut || '10:00'}"><span class="sep">→</span>
+    <input type="time" class="time-input" style="width:78px;padding:6px 3px" value="${fin || last?.fin || '15:30'}">
+    <button type="button" class="btn-del" style="padding:4px 9px" onclick="this.parentNode.remove()">✕</button>`;
+  document.getElementById('ficheExtraJours').appendChild(row);
+}
+function readExtraJours() {
+  return [...document.querySelectorAll('#ficheExtraJours .extra-jour')].map(r => {
+    const [date, debut, fin] = [...r.querySelectorAll('input')].map(i => i.value);
+    return {date, debut, fin};
+  }).filter(j => j.date && j.debut && j.fin).sort((a, b) => (a.date + a.debut).localeCompare(b.date + b.debut));
+}
+// Services saisis → lignes weekly_overrides (un service commençant à 16h ou après = soir) + données du contrat.
+function extraJoursToPlanning(empId, jours) {
+  const byDate = {}, wkJours = [];
+  for (const j of jours) {
+    const soir = j.debut >= '16:00';
+    const ov = byDate[j.date] ||= {employee_id: empId, date: j.date, status: 'present', start_time: null, end_time: null,
+      break_start: null, break_end: null, evening_start: null, evening_end: null, evening_break_start: null, evening_break_end: null};
+    Object.assign(ov, soir ? {evening_start: j.debut, evening_end: j.fin} : {start_time: j.debut, end_time: j.fin});
+    const d = new Date(j.date + 'T12:00');
+    const duree_h = calcDayHours(soir ? {evening_start: j.debut, evening_end: j.fin} : {start_time: j.debut, end_time: j.fin});
+    wkJours.push({date: j.date, label: d.toLocaleDateString('fr-FR', {weekday: 'long'}) + (soir ? ' soir' : ' midi'),
+      heure_debut: fmtTimeFr(j.debut), heure_fin: fmtTimeFr(j.fin), duree_h});
+  }
+  const wk = {jours: wkJours, total_h: wkJours.reduce((t, j) => t + j.duree_h, 0), total_repas: wkJours.length};
+  return {overrides: Object.values(byDate), wk};
 }
 
 function readScheduleRows(empId) {
@@ -1958,7 +2013,13 @@ async function saveEmpContrat(withContrat) {
     if (!confirm(`Le taux saisi (${patch.taux_horaire.toFixed(2)} €/h) est inférieur au SMIC HCR (${SMIC_HORAIRE_HCR.toFixed(2)} €/h).\n\nEnregistrer quand même ?`)) return;
   }
   if (!contratTargetId && !(patch.nom && patch.prenom)) { toast('Nom et prénom obligatoires'); return; }
-  if (withContrat) {
+  const extraJours = type === 'Extra' ? readExtraJours() : [];
+  if (withContrat && type === 'Extra') {
+    const req = [['nom','nom'],['prenom','prénom'],['adresse','adresse'],['date_naissance','date de naissance'],['num_secu','n° sécu']];
+    const manquants = req.filter(([k]) => !patch[k]).map(([, l]) => l);
+    if (!extraJours.length) manquants.push('jours de l\'extra');
+    if (manquants.length) { toast('Pour le contrat, il manque : ' + manquants.join(', ')); return; }
+  } else if (withContrat) {
     const manquants = contratChampsManquants(patch);
     if (manquants.length) { toast('Pour le contrat, il manque : ' + manquants.join(', ')); return; }
   }
@@ -1974,14 +2035,26 @@ async function saveEmpContrat(withContrat) {
     } else {
       const name = `${patch.prenom} ${patch.nom}`;
       [emp] = await POST('employees', {...patch, name, color: COLORS[employees.length % COLORS.length], display_order: employees.length + 1});
-      scheds = readScheduleRows(emp.id);
+      scheds = type === 'Extra' ? DAYS.map((_, i) => ({employee_id: emp.id, day_of_week: i + 1, is_off: true})) : readScheduleRows(emp.id);
       await POST('schedules', scheds);
       employees.push(emp);
+    }
+    let extra = null;
+    if (extraJours.length) {
+      extra = extraJoursToPlanning(emp.id, extraJours);
+      await sb('weekly_overrides?on_conflict=employee_id,date', {method: 'POST', body: JSON.stringify(extra.overrides),
+        headers: {'Prefer': 'resolution=merge-duplicates,return=minimal'}});
     }
     closeModal('modalEmpContrat');
     toast(contratTargetId ? 'Fiche salarié enregistrée' : `${emp.name} ajouté au planning`);
     loadEmpCards();
-    if (w) {
+    if (w && extra) {
+      _ecrireContratExtra(w, emp, extra.wk);
+      const dates = extra.wk.jours.map(j => j.date);
+      await POST('contrats_extras', [{employee_id: emp.id, week_start: dates[0], week_end: dates[dates.length - 1],
+        total_heures: +extra.wk.total_h.toFixed(2), total_repas: extra.wk.total_repas, taux_horaire: emp.taux_horaire || SMIC_HORAIRE_HCR,
+        jours_json: extra.wk.jours, generated_by: localStorage.getItem('mgr_email') || null}]).catch(e => console.warn('Historique contrat :', e));
+    } else if (w) {
       ouvrirContratSalarie(w, emp, scheds);
       const totalBase = scheds.reduce((t, s) => t + calcDayHours(s), 0);
       if (+emp.heures_hebdo_contrat < 35 && Math.abs(totalBase - emp.heures_hebdo_contrat) > 0.25)
@@ -2527,7 +2600,7 @@ function buildEmpJoursForWeek(ovList, dates) {
 function _contratPageHtml(emp, wk, dateSign) {
   const employeur = EMPLOYEUR_BRAISE;
   const civ = emp.civilite || 'Mr';
-  const nomComplet = `${civ} ${emp.name}`;
+  const nomComplet = `${civ} ${emp.nom ? `${emp.nom} ${emp.prenom || ''}`.trim() : emp.name}`;
   const taux = (emp.taux_horaire || SMIC_HORAIRE_HCR).toFixed(2).replace('.',',');
   const naissanceFr = emp.date_naissance ? dateFr(emp.date_naissance) : '';
   const joursHtml = wk.jours.map(j => `<div class="jour-line">${dateFr(j.date)} : ${j.heure_debut} ${j.heure_fin}</div>`).join('');
@@ -2631,13 +2704,15 @@ function _contratPrintCss() {
   `;
 }
 
-function _openContratPrintWindow(title, innerHtml) {
-  const w = window.open('', '_blank');
+function _openContratPrintWindow(title, innerHtml, w = window.open('', '_blank')) {
   w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${title}</title><style>${_contratPrintCss()}</style></head><body>
     <div class="toolbar"><button onclick="window.print()">🖨️ Imprimer / Enregistrer PDF</button><span class="toolbar-hint">Dans la boîte d'impression, décochez<br><b>« En-têtes et pieds de page »</b></span></div>
     ${innerHtml}
   </body></html>`);
   w.document.close();
+}
+function _ecrireContratExtra(w, emp, wk) {
+  _openContratPrintWindow('Contrat extra ' + emp.name, _contratPageHtml(emp, wk, dateFrLong(new Date())), w);
 }
 
 let contratsWeekData = null;
