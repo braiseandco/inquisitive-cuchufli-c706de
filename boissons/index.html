@@ -921,7 +921,7 @@
 </div>
 
 <script>
-const APP_VERSION = '2026-12-09.2';
+const APP_VERSION = '2026-12-09.3';
 window.APP_VERSION = APP_VERSION;
 
 /* ═══════════════ SUPABASE ═══════════════ */
@@ -1481,6 +1481,7 @@ async function pasDeCommandeLebihan() {
 
 /* ═══════════════ CONFIRMATION / SMS ═══════════════ */
 const LEBIHAN_TEL_BIS = '0766860735';
+const LEBIHAN_MAIL_LIBELLE = '✉️ Email — Le Bihan';
 
 // Le SMS disait « 6x Norbert Ananas » : Le Bihan a livré 6 bouteilles au lieu de 6 packs de 6
 // (23/09/2026). L'unité et le nombre de bouteilles sont donc toujours écrits en toutes lettres.
@@ -1506,14 +1507,6 @@ function _buildLebihanSmsMsg(now) {
     + `\n\nMerci de confirmer la réception de la commande par SMS.`;
 }
 
-function _buildLebihanMsg(now) {
-  const note = (localStorage.getItem('bc_note') || '').trim();
-  return `COMMANDE BRAISE & CO - ${now.toLocaleDateString('fr-FR')}\n\n`
-    + _buildLebihanLines().join('\n')
-    + (note ? `\n\nNote : ${note}` : '')
-    + `\n\nMerci de confirmer la réception de la commande.`;
-}
-
 function openConfirmLebihan() {
   const ids = Object.keys(commande).filter(id => commande[id] > 0);
   if (!ids.length) return;
@@ -1537,8 +1530,6 @@ function openConfirmLebihan() {
   document.getElementById('conf-total').textContent = fmt(totalHT) + ' HT';
 
   const smsMsg  = _buildLebihanSmsMsg(now);
-  const mailMsg = _buildLebihanMsg(now);
-  const subject = `Commande Le Bihan — Braise & Co — ${now.toLocaleDateString('fr-FR')}`;
 
   // SMS 1 (Le Bihan)
   const tel1 = (settings.telFourn || '').trim();
@@ -1561,21 +1552,15 @@ function openConfirmLebihan() {
   btn2.href = '#';
   btn2.onclick = (e) => { e.preventDefault(); enregistrerEnvoiLebihan().then(() => ouvrirSms(LEBIHAN_TEL_BIS, smsMsg)); };
 
-  // Email
-  const dest = (settings.emailFourn || settings.email || '').trim();
-  const mailSection = document.getElementById('conf-lebihan-mail-section');
-  const mailMissing = document.getElementById('conf-lebihan-mail-missing');
-  if (dest) {
-    document.getElementById('conf-lebihan-mail-dest').textContent = dest;
-    const btnMail = document.getElementById('conf-lebihan-mail');
-    btnMail.href = '#';
-    btnMail.onclick = (e) => { e.preventDefault(); enregistrerEnvoiLebihan().then(() => { window.location.href = buildMailtoUrl(dest, subject, mailMsg); }); };
-    mailSection.classList.remove('hidden');
-    mailMissing.classList.add('hidden');
-  } else {
-    mailSection.classList.add('hidden');
-    mailMissing.classList.remove('hidden');
-  }
+  // Email : envoyé par le script depuis la boîte du resto, vers l'adresse de la fiche cmd_fournisseurs
+  // (le 06/12/2026, le mailto est resté sur le téléphone et la commande n'est jamais partie)
+  document.getElementById('conf-lebihan-mail-dest').textContent = 'envoi automatique depuis la boîte du resto';
+  const btnMail = document.getElementById('conf-lebihan-mail');
+  btnMail.href = '#';
+  btnMail.textContent = LEBIHAN_MAIL_LIBELLE;
+  btnMail.onclick = (e) => { e.preventDefault(); envoyerMailBar(btnMail, 'Le Bihan', enregistrerEnvoiLebihan, LEBIHAN_MAIL_LIBELLE); };
+  document.getElementById('conf-lebihan-mail-section').classList.remove('hidden');
+  document.getElementById('conf-lebihan-mail-missing').classList.add('hidden');
 
   document.getElementById('overlay-confirm').classList.add('open');
 }
@@ -1628,7 +1613,8 @@ function enregistrerEnvoiLebihan() {
   // Copie dans l'historique commun (réception du BL + contrôle de la facture Le Bihan)
   if (typeof cuiSyncBarOrder === 'function') {
     const items = ids.map(id => { const p = produits.find(x => x.id === id); return p ? { code: p.code, nom: p.nom, unite: p.unite, prix: p.prix, litres: p.litres, parCaisse: p.parCaisse, qte: commande[id] } : null; }).filter(Boolean);
-    const p = avantEnvoi(Promise.all([trace, cuiSyncBarOrder('Le Bihan', items, note)]));
+    barCommande['Le Bihan'] = cuiSyncBarOrder('Le Bihan', items, note);
+    const p = avantEnvoi(Promise.all([trace, barCommande['Le Bihan']]));
     saveToSupabase();
     return p;
   }
