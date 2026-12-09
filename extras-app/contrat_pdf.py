@@ -169,7 +169,7 @@ def generer_contrat(employe, planning, fichier_pdf, date_signature=None):
     ))
 
     story.append(Paragraph("Article 4 : Rémunération", styles["article"]))
-    taux = str(employe.get("taux_horaire", "12.31")).replace(".", ",")
+    taux = str(employe.get("taux_horaire", "12.51")).replace(".", ",")
     story.append(Paragraph(
         f"{_b(nom)} percevra un salaire brut à un taux horaire de "
         f"{_b(taux + ' EUROS')}, plus les avantages en nature.",

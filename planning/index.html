@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="../planning-icon-192.png">
 <title>Braise &amp; Co — Planning</title>
 <script>
-const APP_VERSION = '2026-12-03.3';
+const APP_VERSION = '2026-12-09.1';
 window.APP_VERSION = APP_VERSION;
 if('serviceWorker' in navigator){
   // Recharge automatiquement une seule fois quand une nouvelle version prend le contrôle
@@ -544,7 +544,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);font-family:'Raleway'
       </div>
       <div class="form-group" style="flex:1">
         <label class="form-label">Taux horaire brut</label>
-        <input class="form-input" type="number" step="0.01" min="0" id="contratTaux" value="12.31">
+        <input class="form-input" type="number" step="0.01" min="0" id="contratTaux" value="12.51">
       </div>
       <div class="form-group" style="flex:1">
         <label class="form-label">Période d'essai</label>
@@ -1852,7 +1852,7 @@ async function saveDemission() {
 }
 
 // ═══ FICHE SALARIÉ (manager only) ═══
-const SMIC_HORAIRE_HCR = 12.31; // SMIC HCR niveau 1 échelon 1
+const SMIC_HORAIRE_HCR = 12.51; // SMIC HCR niveau 1 échelon 1
 let contratTargetId = null; // null = création d'un nouveau salarié
 const FICHE_TEXT_FIELDS = {
   contratNom: 'nom', contratPrenom: 'prenom', contratNomNaissance: 'nom_naissance', contratAdresse: 'adresse',

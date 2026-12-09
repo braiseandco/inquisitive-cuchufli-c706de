@@ -23,11 +23,11 @@ DEFAULTS = {
     "fonction": "employé polyvalent",
     "niveau": "1",
     "echelon": "1",
-    "taux_horaire": "12.31",
+    "taux_horaire": "12.51",
 }
 
 # SMIC horaire brut HCR niveau 1 échelon 1 — à mettre à jour si le SMIC bouge
-SMIC_HORAIRE = 12.31
+SMIC_HORAIRE = 12.51
 
 
 def _load():
