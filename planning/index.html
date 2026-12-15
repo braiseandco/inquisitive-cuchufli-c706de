@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="../planning-icon-192.png">
 <title>Braise &amp; Co — Planning</title>
 <script>
-const APP_VERSION = '2026-12-09.3';
+const APP_VERSION = '2026-12-15.1';
 window.APP_VERSION = APP_VERSION;
 if('serviceWorker' in navigator){
   // Recharge automatiquement une seule fois quand une nouvelle version prend le contrôle
@@ -199,7 +199,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);font-family:'Raleway'
 .ov-opt.selected{border-color:var(--accent);background:rgba(229,57,53,.1);color:var(--accent);}
 
 /* Toast */
-.toast{position:fixed;bottom:30px;left:50%;transform:translateX(-50%) translateY(100px);background:var(--bg3);border:1px solid var(--border2);color:var(--text);padding:12px 24px;border-radius:30px;font-size:13px;font-weight:600;z-index:9999;transition:transform .3s;pointer-events:none;}
+.toast{position:fixed;bottom:30px;left:50%;transform:translateX(-50%) translateY(100px);background:var(--bg3);border:1px solid var(--border2);color:var(--text);padding:12px 24px;border-radius:30px;font-size:13px;font-weight:600;z-index:10000;transition:transform .3s;pointer-events:none;}
 .toast.show{transform:translateX(-50%) translateY(0);}
 
 /* Modifier semaine */
@@ -594,6 +594,7 @@ html,body{height:100%;overflow:hidden;background:var(--bg);font-family:'Raleway'
       <button class="btn-secondary" onclick="closeModal('modalEmpContrat')">Annuler</button>
       <button class="btn-primary" onclick="saveEmpContrat(false)">Enregistrer</button>
       <button class="btn-primary" id="btnFicheContrat" onclick="saveEmpContrat(true)">📄 Enregistrer + contrat</button>
+      <button class="btn-primary" style="flex-basis:100%;background:#8e24aa" onclick="ficheSamier()">📧 Enregistrer + envoyer à Samier</button>
     </div>
   </div>
 </div>
@@ -2060,10 +2061,49 @@ async function saveEmpContrat(withContrat) {
       if (+emp.heures_hebdo_contrat < 35 && Math.abs(totalBase - emp.heures_hebdo_contrat) > 0.25)
         toast(`⚠ Horaires de base = ${String(+totalBase.toFixed(2)).replace('.', ',')} h, contrat = ${emp.heures_hebdo_contrat} h : corrige les horaires puis réimprime`);
     }
+    return emp;
   } catch(e) {
     if (w) w.close();
     toast('Erreur : ' + e.message);
   }
+}
+
+// Aperçu de la fiche en PDF ; le mail ne part qu'avec le bouton « Envoyer à Samier » de l'aperçu.
+// IBAN, pièce d'identité et contact d'urgence volontairement absents.
+async function ficheSamier() {
+  const emp = await saveEmpContrat(false);
+  if (!emp) return;
+  const d = v => v && new Date(v + 'T12:00').toLocaleDateString('fr-FR');
+  const eur = v => String((+v).toFixed(2)).replace('.', ',');
+  const motifs = {accroissement: "Accroissement temporaire d'activité", saisonnier: 'Emploi saisonnier',
+    remplacement: 'Remplacement' + (emp.personne_remplacee ? ' de ' + emp.personne_remplacee : " d'un salarié absent")};
+  const lignes = [...empCoordLignes(emp),
+    ['Motif du CDD', motifs[emp.motif_cdd]],
+    ['Taux horaire brut', +emp.taux_horaire > 0 && eur(emp.taux_horaire) + ' €'],
+    ["Période d'essai", emp.periode_essai],
+    ['Logement de fonction', +emp.loyer_logement > 0 && eur(emp.loyer_logement) + ' € / mois'],
+    ['Mutuelle', emp.mutuelle],
+    ['DPAE faite le', d(emp.date_dpae)],
+    ['Visite médicale le', d(emp.date_visite_medicale)],
+  ].filter(([, v]) => v);
+  const nom = [emp.nom, emp.prenom].filter(Boolean).join(' ') || emp.name;
+  const html = `<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Fiche salarié ${_ctEsc(nom)}</title>
+  <style>${CS_ENTETE_CSS}
+    .cs-logo{filter:none;background:#1b1b1b;padding:8px;border-radius:6px} /* html2pdf ignore filter : logo blanc sur blanc */
+    body{font-family:Arial,sans-serif;margin:20px;color:#111}
+    table{border-collapse:collapse;width:100%;font-size:13px;margin-top:16px}
+    td{border:1px solid #ddd;padding:9px 12px;vertical-align:top}
+    td:first-child{width:34%;font-weight:700;background:#f5f5f5}
+  </style></head><body>${_ctEntete('Dossier du personnel', 'Fiche salarié', _ctEsc(nom))}
+  <table>${lignes.map(([k, v]) => `<tr><td>${k}</td><td>${_ctEsc(v)}</td></tr>`).join('')}</table></body></html>`;
+  openPrintOverlay(html, null, {
+    nom: `Fiche salarié ${nom}`,
+    sujet: `Fiche salarié ${nom}`,
+    texte: `Bonjour,\n\nVeuillez trouver ci-joint la fiche de renseignements de ${nom}.\n\nBonne journée,\nAlexandre – Braise & Co`
+  });
+  const manque = [['adresse', 'adresse'], ['date_naissance', 'date de naissance'], ['lieu_naissance', 'lieu de naissance'], ['nationalite', 'nationalité'],
+    ['num_secu', 'n° sécu'], ['type_contrat', 'type de contrat'], ['date_arrivee', 'début du contrat']].filter(([k]) => !emp[k]).map(([, l]) => l);
+  if (manque.length) toast('⚠ Non rempli dans la fiche : ' + manque.join(', '));
 }
 
 async function loadEmpWeek() {
@@ -4178,12 +4218,12 @@ async function printEmpReport() {
   });
 }
 
-function empCoordonnees(emp) {
+function empCoordLignes(emp) {
   const d = v => v ? new Date(v + 'T12:00').toLocaleDateString('fr-FR') : '';
   const contrat = [emp.type_contrat, emp.date_arrivee && 'du ' + d(emp.date_arrivee),
     (emp.date_fin_contrat || emp.date_depart) && 'au ' + d(emp.date_fin_contrat || emp.date_depart),
     emp.heures_hebdo_contrat && emp.heures_hebdo_contrat + ' h/semaine'].filter(Boolean).join(' ');
-  const lignes = [
+  return [
     ['Nom', [String(emp.nom || '').toUpperCase(), emp.prenom].filter(Boolean).join(' ') || emp.name],
     ['Nom de naissance', emp.nom_naissance],
     ['Adresse', (emp.adresse || '').replace(/\n/g, ', ')],
@@ -4196,7 +4236,9 @@ function empCoordonnees(emp) {
     ['Contrat', contrat],
     ['Matricule', emp.matricule],
   ].filter(([, v]) => v);
-  return 'Coordonnées du salarié :\n' + lignes.map(([k, v]) => `- ${k} : ${v}`).join('\n');
+}
+function empCoordonnees(emp) {
+  return 'Coordonnées du salarié :\n' + empCoordLignes(emp).map(([k, v]) => `- ${k} : ${v}`).join('\n');
 }
 
 // Télécharge un fichier autonome (archive permanente, signatures intégrées)

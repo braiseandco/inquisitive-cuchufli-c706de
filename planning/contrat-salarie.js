@@ -29,6 +29,15 @@ function _ctDateLong(ymd) {
 function _ctEuros(n) {
   return n.toFixed(2).replace('.', ',');
 }
+const CS_ENTETE_CSS = `
+    .cs-head { display:flex; align-items:center; gap:16px; padding-bottom:10px; border-bottom:2px solid #FF6B00; }
+    .cs-logo { width:84px; height:auto; filter:brightness(0); }
+    .cs-soc { margin-left:auto; text-align:right; font-size:8.3pt; line-height:1.45; color:#555; }
+    .cs-soc b { color:#222; letter-spacing:.5px; }
+    .cs-titre { text-align:center; margin:26px 0 22px; }
+    .cs-kicker { font-size:8.5pt; font-weight:700; letter-spacing:3px; text-transform:uppercase; color:#FF6B00; }
+    .cs-titre h1 { margin:4px 0 0; font-size:20pt; font-weight:700; letter-spacing:.3px; color:#1b1b1b; }
+    .cs-sub { margin-top:6px; font-size:9pt; color:#666; }`;
 // La fenêtre d'impression est about:blank : le logo doit être en URL absolue.
 function _ctEntete(kicker, titre, sub) {
   const E = EMPLOYEUR_CONTRAT;
@@ -355,14 +364,7 @@ function ouvrirContratSalarie(w, emp, scheds) {
       @bottom-right { content:"Paraphes : ________    Page " counter(page) " / " counter(pages); font:7.5pt Helvetica,Arial,sans-serif; color:#888; } }
     body { font-family:'Segoe UI','Helvetica Neue',Helvetica,Arial,sans-serif; font-size:9.8pt; line-height:1.55; color:#222; }
     .cs { padding:14mm 17mm; }
-    .cs-head { display:flex; align-items:center; gap:16px; padding-bottom:10px; border-bottom:2px solid #FF6B00; }
-    .cs-logo { width:84px; height:auto; filter:brightness(0); }
-    .cs-soc { margin-left:auto; text-align:right; font-size:8.3pt; line-height:1.45; color:#555; }
-    .cs-soc b { color:#222; letter-spacing:.5px; }
-    .cs-titre { text-align:center; margin:26px 0 22px; }
-    .cs-kicker { font-size:8.5pt; font-weight:700; letter-spacing:3px; text-transform:uppercase; color:#FF6B00; }
-    .cs-titre h1 { margin:4px 0 0; font-size:20pt; font-weight:700; letter-spacing:.3px; color:#1b1b1b; }
-    .cs-sub { margin-top:6px; font-size:9pt; color:#666; }
+    ${CS_ENTETE_CSS}
     .cs-entre { font-weight:600; margin-bottom:8px; }
     .cs-parties { display:flex; gap:12px; margin-bottom:14px; break-inside:avoid; }
     .cs-partie { flex:1; border:1px solid #ddd; border-top:3px solid #222; border-radius:3px; padding:8px 12px 6px; }
