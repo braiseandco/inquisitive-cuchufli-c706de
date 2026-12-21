@@ -19,36 +19,63 @@ const BL_LABEL    = 'BL rangé';
 const BL_RACINE   = 'BL';
 const BL_TYPES_OK = ['image/jpeg', 'image/jpg', 'image/png', 'application/pdf'];
 
+// Gmail rate de temps en temps la lecture d'une pièce jointe. Un mail rangé en entier n'est donc
+// plus relu, et un mail illisible est repris au passage suivant sans bloquer les autres.
+const BL_ESSAIS_MAX = 4; // soit une heure : au-delà, l'exécution échoue pour que la panne se voie
+
 function rangerLesBl() {
   const label = GmailApp.getUserLabelByName(BL_LABEL) || GmailApp.createLabel(BL_LABEL);
+  const props = PropertiesService.getScriptProperties();
+  const faits = JSON.parse(props.getProperty('BL_MAILS_FAITS') || '[]');
+  const essais = JSON.parse(props.getProperty('BL_MAILS_ESSAIS') || '{}');
+  const rates = {};
   let rangees = 0;
 
   GmailApp.search(BL_REQUETE, 0, 50).forEach(function (fil) {
     let posees = 0;
     fil.getMessages().forEach(function (msg) {
-      // Dès qu'il y a une vraie pièce jointe, les images collées dans le mail sont les
-      // logos de la signature (DS : 5 par mail). Sans pièce jointe, une photo collée
-      // peut être le BL : on la garde. L'index i vient de la liste complète pour que
-      // les noms des fichiers déjà rangés ne changent pas.
-      const jointes = msg.getAttachments({ includeInlineImages: false })
-        .filter(function (pj) { return BL_TYPES_OK.indexOf(pj.getContentType()) !== -1; })
-        .map(blPjCle);
-      msg.getAttachments().forEach(function (pj, i) {
-        if (BL_TYPES_OK.indexOf(pj.getContentType()) === -1) return;
-        if (jointes.length && jointes.indexOf(blPjCle(pj)) === -1) return;
-        const dossier = blDossierDuJour(msg.getDate());
-        const nom = blNomFichier(msg, pj, i);
-        // Le nom porte l'identifiant du mail : relancer le script ne crée jamais
-        // de doublon, et on peut toujours remonter du fichier au mail d'origine.
-        if (dossier.getFilesByName(nom).hasNext()) return;
-        dossier.createFile(pj.copyBlob()).setName(nom);
-        posees++;
-      });
+      const id = msg.getId();
+      if (faits.indexOf(id) !== -1) return;
+      try {
+        posees += blRangerMail(msg);
+        faits.push(id);
+      } catch (e) {
+        rates[id] = (essais[id] || 0) + 1;
+        console.warn('Mail ' + id + ' illisible, essai ' + rates[id] + ' : ' + e);
+      }
     });
     if (posees) { fil.addLabel(label); rangees += posees; }
   });
 
+  props.setProperty('BL_MAILS_FAITS', JSON.stringify(faits.slice(-300)));
+  props.setProperty('BL_MAILS_ESSAIS', JSON.stringify(rates));
   console.log(rangees + ' photo(s) rangée(s)');
+
+  const bloques = Object.keys(rates).filter(function (id) { return rates[id] >= BL_ESSAIS_MAX; });
+  if (bloques.length) throw new Error('BL toujours illisible après ' + BL_ESSAIS_MAX + ' essais, mail(s) : ' + bloques.join(', '));
+}
+
+function blRangerMail(msg) {
+  // Dès qu'il y a une vraie pièce jointe, les images collées dans le mail sont les
+  // logos de la signature (DS : 5 par mail). Sans pièce jointe, une photo collée
+  // peut être le BL : on la garde. L'index i vient de la liste complète pour que
+  // les noms des fichiers déjà rangés ne changent pas.
+  const jointes = msg.getAttachments({ includeInlineImages: false })
+    .filter(function (pj) { return BL_TYPES_OK.indexOf(pj.getContentType()) !== -1; })
+    .map(blPjCle);
+  let posees = 0;
+  msg.getAttachments().forEach(function (pj, i) {
+    if (BL_TYPES_OK.indexOf(pj.getContentType()) === -1) return;
+    if (jointes.length && jointes.indexOf(blPjCle(pj)) === -1) return;
+    const dossier = blDossierDuJour(msg.getDate());
+    const nom = blNomFichier(msg, pj, i);
+    // Le nom porte l'identifiant du mail : relancer le script ne crée jamais
+    // de doublon, et on peut toujours remonter du fichier au mail d'origine.
+    if (dossier.getFilesByName(nom).hasNext()) return;
+    dossier.createFile(pj.copyBlob()).setName(nom);
+    posees++;
+  });
+  return posees;
 }
 
 // « BL / 2026-09-22 » — la date du mail, donc celle de la réception
