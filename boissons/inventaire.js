@@ -13,7 +13,13 @@ function invParCaisse(p) {
   const m = /caisse|carton|pack/i.test(p.unite || '') && /de (\d+)(?![\d\s]*[×x])/i.exec(p.conditionnement || '');
   return m ? +m[1] : 0;
 }
+// « carton 24 x 85 g, inventaire à la pièce » (gaufres, tatins) : commandé et facturé au colis, compté à la pièce
+function invParPiece(p) {
+  const m = /inventaire à la pièce/i.test(p.conditionnement || '') && /(\d+)\s*[x×]/i.exec(p.conditionnement);
+  return m ? +m[1] : 0;
+}
 function invUnite(p) {
+  if (invParPiece(p)) return 'pièce(s)';
   if (invParCaisse(p)) return 'bouteille(s)';
   const c = (p.conditionnement || '').toLowerCase();
   if (c.includes('prix au litre')) return 'L';
@@ -43,7 +49,11 @@ function invAchat(p) {
   const prix = Math.round(a.prix_base * f * 1000) / 1000;
   return prix / cat > 0.7 && prix / cat < 1.43 ? { prix, date: a.date_livraison } : { douteux: a };
 }
-const invPrix = p => { const l = invLigne(p.id), a = invAchat(p); return l.p != null ? l.p : a && a.prix ? a.prix : (p.prix != null ? +p.prix : null); };
+const invPrix = p => {
+  const l = invLigne(p.id), a = invAchat(p); if (l.p != null) return l.p;
+  const pr = a && a.prix ? a.prix : (p.prix != null ? +p.prix : null), n = invParPiece(p);
+  return pr != null && n ? Math.round(pr / n * 10000) / 10000 : pr;
+};
 const invChange = p => { const a = invAchat(p); return a && (a.douteux || Math.abs(a.prix - p.prix) > p.prix * 0.01) ? a : null; };
 const invValeur = p => { const q = invLigne(p.id).q, pr = invPrix(p); return q && pr != null ? q * pr : 0; };
 const invValTxt = p => invLigne(p.id).q && invPrix(p) != null ? '= ' + cuiEur(invValeur(p)) : '';
