@@ -25,6 +25,9 @@ const INV_FILETS = { '341d2362-5369-4e9b-9cbd-e344be0e1e6a': 0.45 }; // Filet de
 const invFilet = p => INV_FILETS[p.id] || 0;
 // Absents de l'inventaire, mais toujours commandables
 const INV_HORS = ['28d871f4-f6ec-486a-8e8f-5498ae8abd35']; // Cailles
+// Boissons : comptées en cave puis au bar. l.c + l.b (caisses + bouteilles) ou l.v = cave, l.r = bar, l.q = total
+const INV_BAR = ['Le Bihan', 'Les Platins', 'Carniato', 'Cocktails Express', 'Café Richard'];
+const invBar = p => INV_BAR.includes((CUI.sups.find(s => s.id === p.fournisseur_id) || {}).nom);
 function invUnite(p) {
   if (invFilet(p)) return 'filet(s)';
   if (invParPiece(p)) return 'pièce(s)';
@@ -113,16 +116,22 @@ function invRow(p) {
   const note = !ch ? '' : `<div class="prod-meta" style="color:var(--${ch.douteux ? 'warn' : 'orange'})">${ch.douteux
     ? `Prix à vérifier : facture du ${jour(ch.douteux.date_livraison)} à ${cuiEur(ch.douteux.prix_base)} / ${cuiEsc(ch.douteux.unite_base || '')}`
     : `Facture du ${jour(ch.date)} · catalogue ${cuiEur(+p.prix)}`}</div>`;
-  return `<div class="prod-row ${l.q ? 'has-qty' : ''}" id="inv-r-${p.id}">
+  return `<div class="prod-row ${l.q ? 'has-qty' : ''} ${invBar(p) ? 'inv-bar' : ''}" id="inv-r-${p.id}">
     <div class="prod-info"><div class="prod-name">${cuiEsc(p.nom)}</div>
       <div class="prod-meta">${p.conditionnement ? cuiEsc(p.conditionnement) + ' · ' : ''}${prix} <b id="inv-v-${p.id}" style="color:var(--text)">${invValTxt(p)}</b></div>${note}</div>
     ${pr == null || l.p != null ? `<input class="inv-in" type="number" min="0" step="any" inputmode="decimal" placeholder="prix €${invFilet(p) ? '/kg' : ''}" value="${l.p ?? ''}" onchange="invSet('${p.id}','p',this.value)">` : ''}
-    ${invParCaisse(p) ? invCase(p, 'c', l.c, (/(caisse|carton|pack)/i.exec(p.unite) || ['caisse'])[0].toLowerCase() + 's') + invCase(p, 'b', l.c == null && l.b == null ? l.q : l.b, 'bouteilles')
+    ${invBar(p) ? invCasesBar(p, l, u) : invParCaisse(p) ? invCase(p, 'c', l.c, (/(caisse|carton|pack)/i.exec(p.unite) || ['caisse'])[0].toLowerCase() + 's') + invCase(p, 'b', l.c == null && l.b == null ? l.q : l.b, 'bouteilles')
       : invCase(p, 'q', l.q, u)}
   </div>`;
 }
-function invCase(p, k, v, u) {
-  return `<div style="text-align:center"><input class="inv-in" type="number" min="0" step="any" inputmode="decimal" placeholder="0" value="${v ?? ''}" oninput="invSet('${p.id}','${k}',this.value)"><div class="inv-u">${u}</div></div>`;
+function invCasesBar(p, l, u) {
+  const nc = invParCaisse(p), seul = l.c == null && l.b == null && l.v == null && l.r == null; // compté avant la case bar : tout en cave
+  const caisses = (/(caisse|carton|pack)/i.exec(p.unite) || ['caisse'])[0].toLowerCase() + 's';
+  return (nc ? invCase(p, 'c', l.c, caisses, 'Cave') + invCase(p, 'b', seul ? l.q : l.b, 'bouteilles', 'Cave') : invCase(p, 'v', seul ? l.q : l.v, u, 'Cave'))
+    + invCase(p, 'r', l.r, nc ? 'bouteilles' : u, 'Bar');
+}
+function invCase(p, k, v, u, lieu) {
+  return `<div style="text-align:center">${lieu ? `<div class="inv-lieu ${lieu === 'Bar' ? 'bar' : ''}">${lieu}</div>` : ''}<input class="inv-in" type="number" min="0" step="any" inputmode="decimal" placeholder="0" value="${v ?? ''}" oninput="invSet('${p.id}','${k}',this.value)"><div class="inv-u">${u}</div></div>`;
 }
 function invEditPrix(id) {
   const p = CUI.prods.find(x => x.id === id);
@@ -133,10 +142,12 @@ function invEditPrix(id) {
 function invSet(id, k, v) {
   const l = INV.row.lignes[id] = INV.row.lignes[id] || {};
   const n = parseFloat(String(v).replace(',', '.'));
+  const p = CUI.prods.find(x => x.id === id), nc = invParCaisse(p), cases = ['c', 'b', 'v', 'r'];
+  if (cases.includes(k) && l.q != null && cases.every(x => l[x] == null)) l[nc ? 'b' : 'v'] = l.q;
   if (isNaN(n)) delete l[k]; else l[k] = n;
-  const p = CUI.prods.find(x => x.id === id), nc = invParCaisse(p);
-  if (nc && (k === 'c' || k === 'b')) {
-    if (l.c == null && l.b == null) delete l.q; else l.q = (l.c || 0) * nc + (l.b || 0);
+  if (cases.includes(k)) {
+    if (cases.every(x => l[x] == null)) delete l.q;
+    else l.q = Math.round(((l.c || 0) * nc + (l.b || 0) + (l.v || 0) + (l.r || 0)) * 1000) / 1000;
   }
   if (l.q == null && l.p == null) delete INV.row.lignes[id];
   if (k === 'p') cui$('inv-r-' + id).outerHTML = invRow(p);
@@ -166,7 +177,11 @@ async function invCloturer() {
 
 /* ─── PDF ─── */
 function invDetail(p) {
-  const l = invLigne(p.id);
+  const l = invLigne(p.id), nc = invParCaisse(p);
+  if (l.r) {
+    const cave = nc && l.c ? `${cuiQty(l.c)} × ${nc}${l.b ? ' + ' + cuiQty(l.b) : ''}` : cuiQty(l.b || l.v || 0);
+    return `<div class="m">cave ${cave} · bar ${cuiQty(l.r)}</div>`;
+  }
   return invParCaisse(p) && l.c ? `<div class="m">${cuiQty(l.c)} × ${invParCaisse(p)}${l.b ? ' + ' + cuiQty(l.b) : ''}</div>` : '';
 }
 async function invPdf() {
