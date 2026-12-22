@@ -20,7 +20,13 @@ const INV_PIECES = {
   '83a4c8f7-d8b6-40a2-b7c9-290b2cf0876b': 10  // Tarte tatin, boîte de 10
 };
 const invParPiece = p => INV_PIECES[p.id] || 0;
+// Comptés au filet mais au prix du kilo (affiché et saisi au kilo) : poids moyen d'un filet, en kg
+const INV_FILETS = { '341d2362-5369-4e9b-9cbd-e344be0e1e6a': 0.45 }; // Filet de canard DS, calibre 400/500 g
+const invFilet = p => INV_FILETS[p.id] || 0;
+// Absents de l'inventaire, mais toujours commandables
+const INV_HORS = ['28d871f4-f6ec-486a-8e8f-5498ae8abd35']; // Cailles
 function invUnite(p) {
+  if (invFilet(p)) return 'filet(s)';
   if (invParPiece(p)) return 'pièce(s)';
   if (invParCaisse(p)) return 'bouteille(s)';
   const c = (p.conditionnement || '').toLowerCase();
@@ -30,7 +36,7 @@ function invUnite(p) {
 }
 function invProds() {
   const ordreCat = id => (CUI.cats.find(c => c.id === id) || {}).ordre ?? 999;
-  return CUI.prods.filter(p => p.fournisseur_id)
+  return CUI.prods.filter(p => p.fournisseur_id && !INV_HORS.includes(p.id))
     .sort((a, b) => ordreCat(a.categorie_id) - ordreCat(b.categorie_id) || (a.ordre ?? 0) - (b.ordre ?? 0) || a.nom.localeCompare(b.nom));
 }
 function invSups() {
@@ -51,7 +57,8 @@ function invAchat(p) {
   const prix = Math.round(a.prix_base * f * 1000) / 1000;
   return prix / cat > 0.7 && prix / cat < 1.43 ? { prix, date: a.date_livraison } : { douteux: a };
 }
-const invPrix = p => {
+const invPrix = p => { const pr = invPrixSaisi(p); return pr != null && invFilet(p) ? Math.round(pr * invFilet(p) * 10000) / 10000 : pr; };
+const invPrixSaisi = p => {
   const l = invLigne(p.id), a = invAchat(p); if (l.p != null) return l.p;
   const pr = a && a.prix ? a.prix : (p.prix != null ? +p.prix : null), n = invParPiece(p);
   return pr != null && n ? Math.round(pr / n * 10000) / 10000 : pr;
@@ -101,7 +108,7 @@ function invRender() {
 function invRow(p) {
   const l = invLigne(p.id), pr = invPrix(p), u = cuiEsc(invUnite(p));
   const ch = l.p == null && invChange(p);
-  const prix = pr != null ? `<span onclick="invEditPrix('${p.id}')" style="text-decoration:underline dotted;cursor:pointer${ch ? ';color:var(--orange)' : ''}">${cuiEur(pr)} / ${u}</span>` : '<span style="color:var(--warn)">prix manquant</span>';
+  const prix = pr != null ? `<span onclick="invEditPrix('${p.id}')" style="text-decoration:underline dotted;cursor:pointer${ch ? ';color:var(--orange)' : ''}">${invFilet(p) ? cuiEur(invPrixSaisi(p)) + ' / kg × ' + invFilet(p) * 1000 + ' g = ' : ''}${cuiEur(pr)} / ${u}</span>` : '<span style="color:var(--warn)">prix manquant</span>';
   const jour = d => new Date(d + 'T12:00').toLocaleDateString('fr-FR');
   const note = !ch ? '' : `<div class="prod-meta" style="color:var(--${ch.douteux ? 'warn' : 'orange'})">${ch.douteux
     ? `Prix à vérifier : facture du ${jour(ch.douteux.date_livraison)} à ${cuiEur(ch.douteux.prix_base)} / ${cuiEsc(ch.douteux.unite_base || '')}`
@@ -109,7 +116,7 @@ function invRow(p) {
   return `<div class="prod-row ${l.q ? 'has-qty' : ''}" id="inv-r-${p.id}">
     <div class="prod-info"><div class="prod-name">${cuiEsc(p.nom)}</div>
       <div class="prod-meta">${p.conditionnement ? cuiEsc(p.conditionnement) + ' · ' : ''}${prix} <b id="inv-v-${p.id}" style="color:var(--text)">${invValTxt(p)}</b></div>${note}</div>
-    ${pr == null || l.p != null ? `<input class="inv-in" type="number" min="0" step="any" inputmode="decimal" placeholder="prix €" value="${l.p ?? ''}" onchange="invSet('${p.id}','p',this.value)">` : ''}
+    ${pr == null || l.p != null ? `<input class="inv-in" type="number" min="0" step="any" inputmode="decimal" placeholder="prix €${invFilet(p) ? '/kg' : ''}" value="${l.p ?? ''}" onchange="invSet('${p.id}','p',this.value)">` : ''}
     ${invParCaisse(p) ? invCase(p, 'c', l.c, (/(caisse|carton|pack)/i.exec(p.unite) || ['caisse'])[0].toLowerCase() + 's') + invCase(p, 'b', l.c == null && l.b == null ? l.q : l.b, 'bouteilles')
       : invCase(p, 'q', l.q, u)}
   </div>`;
@@ -119,7 +126,7 @@ function invCase(p, k, v, u) {
 }
 function invEditPrix(id) {
   const p = CUI.prods.find(x => x.id === id);
-  (INV.row.lignes[id] = INV.row.lignes[id] || {}).p = invPrix(p);
+  (INV.row.lignes[id] = INV.row.lignes[id] || {}).p = invPrixSaisi(p);
   cui$('inv-r-' + id).outerHTML = invRow(p);
   cui$('inv-r-' + id).querySelector('.inv-in').focus();
 }
@@ -195,7 +202,7 @@ async function invPdf() {
     ${sansPrix ? `<p class="warn">${sansPrix} produit${sansPrix > 1 ? 's' : ''} compté${sansPrix > 1 ? 's' : ''} sans prix : non valorisé${sansPrix > 1 ? 's' : ''}.</p>` : ''}
     ${blocs.map((b, i) => `<h2><span><small>${String(i + 1).padStart(2, '0')}</small>${cuiEsc(b.s.nom)}</span><span>${eur(invTotal(b.ps))} HT</span></h2>
       <table><tr><th>Produit</th><th class="r">Quantité</th><th class="r">Prix unitaire HT</th><th class="r">Valeur HT</th></tr>
-      ${b.ps.map(p => { const pr = invPrix(p); return `<tr><td>${cuiEsc(p.nom)}${p.conditionnement ? `<div class="m">${cuiEsc(p.conditionnement)}</div>` : ''}</td><td class="r">${cuiQty(invLigne(p.id).q)} ${cuiEsc(invUnite(p))}${invDetail(p)}</td><td class="r">${pr != null ? eur(pr) : '<span class="warn">—</span>'}</td><td class="r">${pr != null ? eur(invValeur(p)) : ''}</td></tr>`; }).join('')}
+      ${b.ps.map(p => { const pr = invPrix(p); return `<tr><td>${cuiEsc(p.nom)}${p.conditionnement ? `<div class="m">${cuiEsc(p.conditionnement)}${invFilet(p) ? ` · ${eur(invPrixSaisi(p))} / kg × ${invFilet(p) * 1000} g` : ''}</div>` : ''}</td><td class="r">${cuiQty(invLigne(p.id).q)} ${cuiEsc(invUnite(p))}${invDetail(p)}</td><td class="r">${pr != null ? eur(pr) : '<span class="warn">—</span>'}</td><td class="r">${pr != null ? eur(invValeur(p)) : ''}</td></tr>`; }).join('')}
       <tr class="tot"><td colspan="3">Sous-total ${cuiEsc(b.s.nom)}</td><td class="r">${eur(invTotal(b.ps))}</td></tr></table>`).join('')}
   </body></html>`;
 
