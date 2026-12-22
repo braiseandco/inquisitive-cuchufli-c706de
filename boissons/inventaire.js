@@ -10,14 +10,16 @@ const INV = { row: null, sup: 'all', timer: null, achats: {} };
 // Caisse, carton ou pack « de 24 » : prix de l'appli à la bouteille (cf. facParCarton), compté en caisses + bouteilles.
 // « carton de 24 × 50 » (serviettes) est un prix au carton, pas concerné.
 function invParCaisse(p) {
+  if (/^paquet/i.test(p.conditionnement || '')) return 0; // éponges « Paquet de 10 » : prix au paquet, pas à la bouteille
   const m = /caisse|carton|pack/i.test(p.unite || '') && /de (\d+)(?![\d\s]*[×x])/i.exec(p.conditionnement || '');
   return m ? +m[1] : 0;
 }
-// « carton 24 x 85 g, inventaire à la pièce » (gaufres, tatins) : commandé et facturé au colis, compté à la pièce
-function invParPiece(p) {
-  const m = /inventaire à la pièce/i.test(p.conditionnement || '') && /(\d+)\s*[x×]/i.exec(p.conditionnement);
-  return m ? +m[1] : 0;
-}
+// Comptés à la pièce dans l'inventaire seulement : la fiche, les commandes et les factures restent au colis
+const INV_PIECES = {
+  'e8c3ac92-0c13-4e7e-9c8c-65044895b6a7': 24, // Gaufre de Bruxelles, carton de 24
+  '83a4c8f7-d8b6-40a2-b7c9-290b2cf0876b': 10  // Tarte tatin, boîte de 10
+};
+const invParPiece = p => INV_PIECES[p.id] || 0;
 function invUnite(p) {
   if (invParPiece(p)) return 'pièce(s)';
   if (invParCaisse(p)) return 'bouteille(s)';
