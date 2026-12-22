@@ -4,7 +4,7 @@
    plusieurs appareils ou en plusieurs fois. lignes = { produit_id: { q, p } }, p = prix saisi
    à la main quand le catalogue n'en a pas (ou pour le corriger). */
 
-const INV = { row: null, sup: 'all', timer: null };
+const INV = { row: null, sup: 'all', timer: null, achats: {} };
 
 // Le Bihan : fûts au prix du litre, cartons au prix de la bouteille → on compte dans l'unité du prix
 // Caisse, carton ou pack « de 24 » : prix de l'appli à la bouteille (cf. facParCarton), compté en caisses + bouteilles.
@@ -30,7 +30,21 @@ function invSups() {
   return CUI.sups.filter(s => ids.has(s.id)).sort((a, b) => a.nom.localeCompare(b.nom));
 }
 const invLigne = id => INV.row.lignes[id] || {};
-const invPrix = p => { const l = invLigne(p.id); return l.p != null ? l.p : (p.prix != null ? +p.prix : null); };
+// Dernier prix facturé (cmd_achats, à l'unité de base : kg, L, pièce) ramené à l'unité du prix catalogue :
+// on garde le facteur (1, poids de la pièce, « 5 kg », « carton de 6 »…) qui retombe le plus près du catalogue.
+function invAchat(p) {
+  const a = INV.achats[p.id], cat = p.prix != null ? +p.prix : null;
+  if (!a || !cat) return null;
+  const t = p.nom + ' ' + (p.conditionnement || ''), fs = [1, +p.poids_kg, +p.facture_qte];
+  for (const m of t.matchAll(/(\d+(?:[.,]\d+)?)\s*(?:kg|l|pces?|pi[eè]ces)\b/gi)) fs.push(+m[1].replace(',', '.'));
+  for (const m of t.matchAll(/\b(\d)k(\d)\b/gi)) fs.push(+(m[1] + '.' + m[2]));
+  const n = /de (\d+)/.exec(p.conditionnement || ''); if (n) fs.push(+n[1]);
+  const f = fs.filter(x => x > 0).sort((x, y) => Math.abs(Math.log(cat / (a.prix_base * x))) - Math.abs(Math.log(cat / (a.prix_base * y))))[0];
+  const prix = Math.round(a.prix_base * f * 1000) / 1000;
+  return prix / cat > 0.7 && prix / cat < 1.43 ? { prix, date: a.date_livraison } : { douteux: a };
+}
+const invPrix = p => { const l = invLigne(p.id), a = invAchat(p); return l.p != null ? l.p : a && a.prix ? a.prix : (p.prix != null ? +p.prix : null); };
+const invChange = p => { const a = invAchat(p); return a && (a.douteux || Math.abs(a.prix - p.prix) > p.prix * 0.01) ? a : null; };
 const invValeur = p => { const q = invLigne(p.id).q, pr = invPrix(p); return q && pr != null ? q * pr : 0; };
 const invValTxt = p => invLigne(p.id).q && invPrix(p) != null ? '= ' + cuiEur(invValeur(p)) : '';
 const invTotal = prods => prods.reduce((t, p) => t + invValeur(p), 0);
@@ -42,6 +56,12 @@ async function invShow() {
   try {
     const r = await cuiGET('cmd_inventaires?statut=eq.en_cours&order=created_at.desc&limit=1');
     INV.row = r[0] || (await cuiPOST('cmd_inventaires', {}))[0];
+    INV.achats = {};
+    for (let o = 0; ; o += 1000) {
+      const rows = await cuiGET(`cmd_achats?type=eq.produit&produit_id=not.is.null&prix_base=gt.0&select=produit_id,date_livraison,prix_base,unite_base&order=date_livraison.desc,created_at.desc&limit=1000&offset=${o}`);
+      rows.forEach(a => { if (!INV.achats[a.produit_id]) INV.achats[a.produit_id] = a; });
+      if (rows.length < 1000) break;
+    }
   } catch (e) { console.error(e); return cuiToast('Inventaire : erreur de connexion'); }
   ['cui-home', 'cui-sup', 'cui-hist', 'cui-fact'].forEach(id => cui$(id).classList.add('hidden'));
   cui$('cui-inv').classList.remove('hidden');
@@ -67,10 +87,15 @@ function invRender() {
 }
 function invRow(p) {
   const l = invLigne(p.id), pr = invPrix(p), u = cuiEsc(invUnite(p));
-  const prix = pr != null ? `<span onclick="invEditPrix('${p.id}')" style="text-decoration:underline dotted;cursor:pointer">${cuiEur(pr)} / ${u}</span>` : '<span style="color:var(--warn)">prix manquant</span>';
+  const ch = l.p == null && invChange(p);
+  const prix = pr != null ? `<span onclick="invEditPrix('${p.id}')" style="text-decoration:underline dotted;cursor:pointer${ch ? ';color:var(--orange)' : ''}">${cuiEur(pr)} / ${u}</span>` : '<span style="color:var(--warn)">prix manquant</span>';
+  const jour = d => new Date(d + 'T12:00').toLocaleDateString('fr-FR');
+  const note = !ch ? '' : `<div class="prod-meta" style="color:var(--${ch.douteux ? 'warn' : 'orange'})">${ch.douteux
+    ? `Prix à vérifier : facture du ${jour(ch.douteux.date_livraison)} à ${cuiEur(ch.douteux.prix_base)} / ${cuiEsc(ch.douteux.unite_base || '')}`
+    : `Facture du ${jour(ch.date)} · catalogue ${cuiEur(+p.prix)}`}</div>`;
   return `<div class="prod-row ${l.q ? 'has-qty' : ''}" id="inv-r-${p.id}">
     <div class="prod-info"><div class="prod-name">${cuiEsc(p.nom)}</div>
-      <div class="prod-meta">${p.conditionnement ? cuiEsc(p.conditionnement) + ' · ' : ''}${prix} <b id="inv-v-${p.id}" style="color:var(--text)">${invValTxt(p)}</b></div></div>
+      <div class="prod-meta">${p.conditionnement ? cuiEsc(p.conditionnement) + ' · ' : ''}${prix} <b id="inv-v-${p.id}" style="color:var(--text)">${invValTxt(p)}</b></div>${note}</div>
     ${pr == null || l.p != null ? `<input class="inv-in" type="number" min="0" step="any" inputmode="decimal" placeholder="prix €" value="${l.p ?? ''}" onchange="invSet('${p.id}','p',this.value)">` : ''}
     ${invParCaisse(p) ? invCase(p, 'c', l.c, (/(caisse|carton|pack)/i.exec(p.unite) || ['caisse'])[0].toLowerCase() + 's') + invCase(p, 'b', l.c == null && l.b == null ? l.q : l.b, 'bouteilles')
       : invCase(p, 'q', l.q, u)}
@@ -149,7 +174,7 @@ async function invPdf() {
   </style></head><body>
     <div class="head"><img src="${location.origin}/boissons/logo-doc.png" alt="Braise &amp; Co"><div class="co"><b>ARP BIGANOS</b> · Restaurant Braise &amp; Co<br>174 Avenue de la Côte d'Argent<br>33380 BIGANOS<br>SIRET 81990125700017 · APE 5610A</div></div>
     <div class="eyebrow">INVENTAIRE DES STOCKS</div><h1>${cuiEsc(titre)}</h1>
-    <div class="sub">Valorisation au prix d'achat HT · Biganos, le ${new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
+    <div class="sub">Valorisation au dernier prix facturé HT · Biganos, le ${new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
     <div class="objet"><div><span>VALEUR DU STOCK</span>&nbsp; ${blocs.length} fournisseur${blocs.length > 1 ? 's' : ''}</div><b>${eur(total)} HT</b></div>
     <table><tr><th>Fournisseur</th><th class="r">Produits</th><th class="r">Valeur HT</th></tr>
       ${blocs.map(b => `<tr><td>${cuiEsc(b.s.nom)}</td><td class="r">${b.ps.length}</td><td class="r">${eur(invTotal(b.ps))}</td></tr>`).join('')}
