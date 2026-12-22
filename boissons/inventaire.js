@@ -70,8 +70,9 @@ async function invShow() {
     INV.row = r[0] || (await cuiPOST('cmd_inventaires', {}))[0];
     INV.achats = {};
     for (let o = 0; ; o += 1000) {
-      const rows = await cuiGET(`cmd_achats?type=eq.produit&produit_id=not.is.null&prix_base=gt.0&select=produit_id,date_livraison,prix_base,unite_base&order=date_livraison.desc,created_at.desc&limit=1000&offset=${o}`);
-      rows.forEach(a => { if (!INV.achats[a.produit_id]) INV.achats[a.produit_id] = a; });
+      const rows = await cuiGET(`cmd_achats?type=eq.produit&produit_id=not.is.null&prix_base=gt.0&select=produit_id,designation,date_livraison,prix_base,unite_base&order=date_livraison.desc,created_at.desc&limit=1000&offset=${o}`);
+      // Bouteilles offertes : la facture ne porte que les droits (0,16 € la Desperados), ce n'est pas un prix
+      rows.filter(a => !/gratuit/i.test(a.designation || '')).forEach(a => { if (!INV.achats[a.produit_id]) INV.achats[a.produit_id] = a; });
       if (rows.length < 1000) break;
     }
   } catch (e) { console.error(e); return cuiToast('Inventaire : erreur de connexion'); }
