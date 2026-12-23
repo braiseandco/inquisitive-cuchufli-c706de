@@ -97,7 +97,7 @@ relance Google Drive si le dossier BL manque, télécharge la consigne à côté
 lui, puis lance la session avec une liste fermée d'autorisations : lire la
 consigne, le dossier BL et le dossier `Factures fournisseurs`, écrire les
 registres `lus-a-blanc.txt` et `factures-rapprochees.txt`, `execute_sql`
-Supabase, `send_message` Gmail. Tout le reste est refusé sans question
+Supabase, `send_message` Gmail, et en lecture `search_threads` et `get_thread` (réponses aux demandes d'avoir). Tout le reste est refusé sans question
 (`--permission-mode dontAsk`) : les factures, pièces du comptable, ne sont que
 lues. Le compte rendu s'écrit dans `%USERPROFILE%\bl-reception.log`.
 

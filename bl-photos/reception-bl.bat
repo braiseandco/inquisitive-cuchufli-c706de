@@ -31,6 +31,9 @@ rem Installation native : celle de npm, faite depuis l'appli Claude, reste invis
 set "CLAUDE=%USERPROFILE%\.local\bin\claude.exe"
 set "SUPABASE_SQL=mcp__claude_ai_Supabase__execute_sql"
 set "GMAIL_ENVOI=mcp__claude_ai_Gmail__send_message"
+rem Lecture seule : les reponses des fournisseurs aux demandes d avoir (point 8 h de la consigne).
+set "GMAIL_RECHERCHE=mcp__claude_ai_Gmail__search_threads"
+set "GMAIL_LECTURE=mcp__claude_ai_Gmail__get_thread"
 
 cd /d "%~dp0"
 echo. >> "%JOURNAL%"
@@ -75,7 +78,7 @@ if not exist "%CONSIGNE%" (
   exit /b 1
 )
 
-"%CLAUDE%" -p "Tu geres la reception des bons de livraison et le controle des factures du restaurant Braise and Co a Biganos. Lis d'abord la consigne %CONSIGNE% : elle contient tout le contexte et les modes de fonctionnement, respecte-la a la lettre. Les photos sont dans %BL%, les factures dans %FACTURES%. Puis execute-la sur les photos en attente et sur les factures et avoirs pas encore controles, et envoie le recap par mail a braiseandcobiganos@gmail.com meme s'il n'y a eu ni livraison ni facture. Tu n'as que les outils strictement necessaires : si une action t'est refusee, ne cherche pas de contournement, dis-le dans le recap.%ALERTE%" --permission-mode dontAsk --add-dir "%BL%" "%FACTURES%" --allowedTools "Read(./routine-reception.md)" "Read(%BL_REGLE%/**)" "Read(%FACTURES_REGLE%/**)" "Edit(%BL_REGLE%/lus-a-blanc.txt)" "Edit(%BL_REGLE%/factures-rapprochees.txt)" "%SUPABASE_SQL%" "%GMAIL_ENVOI%" >> "%JOURNAL%" 2>&1
+"%CLAUDE%" -p "Tu geres la reception des bons de livraison et le controle des factures du restaurant Braise and Co a Biganos. Lis d'abord la consigne %CONSIGNE% : elle contient tout le contexte et les modes de fonctionnement, respecte-la a la lettre. Les photos sont dans %BL%, les factures dans %FACTURES%. Puis execute-la sur les photos en attente et sur les factures et avoirs pas encore controles, lis les reponses aux demandes d avoir en attente (point 8 h), et envoie le recap par mail a braiseandcobiganos@gmail.com meme s'il n'y a eu ni livraison ni facture. Tu n'as que les outils strictement necessaires : si une action t'est refusee, ne cherche pas de contournement, dis-le dans le recap.%ALERTE%" --permission-mode dontAsk --add-dir "%BL%" "%FACTURES%" --allowedTools "Read(./routine-reception.md)" "Read(%BL_REGLE%/**)" "Read(%FACTURES_REGLE%/**)" "Edit(%BL_REGLE%/lus-a-blanc.txt)" "Edit(%BL_REGLE%/factures-rapprochees.txt)" "%SUPABASE_SQL%" "%GMAIL_ENVOI%" "%GMAIL_RECHERCHE%" "%GMAIL_LECTURE%" >> "%JOURNAL%" 2>&1
 
 if errorlevel 1 (
   echo [ECHEC] la session s'est terminee en erreur >> "%JOURNAL%"
