@@ -28,6 +28,7 @@ const INV_HORS = [
   '28d871f4-f6ec-486a-8e8f-5498ae8abd35', // Cailles
   '79850589-99c0-4c2f-ab78-64417748bf28', // Sirop Grenadine Momento : doublon, compté sur la ligne ci-dessous
   '8c2971d6-dc75-44b8-bd4a-810de68c3054', // Sirop Pêche Momento : idem
+  '84c0d214-8b17-4d2f-bdc0-16e25380dadb', // Purée Framboise, remplacée par la Purée Fraise
   // Gamme Coca, remplacée par Pepsi, 7up et Lipton
   'b8b91f2f-9729-4660-9523-c47cac9f7069', // Coca Cola
   'f1f38eac-66a3-4f5a-b603-3a3fcc0be20e', // Coca Cola Sans Sucre
