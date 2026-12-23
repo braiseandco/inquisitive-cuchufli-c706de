@@ -27,7 +27,15 @@ const invFilet = p => INV_FILETS[p.id] || 0;
 const INV_HORS = [
   '28d871f4-f6ec-486a-8e8f-5498ae8abd35', // Cailles
   '79850589-99c0-4c2f-ab78-64417748bf28', // Sirop Grenadine Momento : doublon, compté sur la ligne ci-dessous
-  '8c2971d6-dc75-44b8-bd4a-810de68c3054'  // Sirop Pêche Momento : idem
+  '8c2971d6-dc75-44b8-bd4a-810de68c3054', // Sirop Pêche Momento : idem
+  // Gamme Coca, remplacée par Pepsi, 7up et Lipton
+  'b8b91f2f-9729-4660-9523-c47cac9f7069', // Coca Cola
+  'f1f38eac-66a3-4f5a-b603-3a3fcc0be20e', // Coca Cola Sans Sucre
+  'a33888b0-d962-4b1a-89ec-06ed0ba52afa', // Coca Cola Cherry
+  'b6d6b82e-08e5-4758-a02e-64fa433dc75c', // Sprite
+  '2a51f2e9-2747-4888-80cc-9dba350420b5', // Fanta Orange
+  'e1069fd2-c9ca-4e13-b3e4-8f1aac43c2b0', // Fuzetea, devenu Lipton Ice Tea
+  '5c6dc978-fc9e-4e8f-bb47-cca1c8e1eff3'  // Tropico
 ];
 // Sirops : Le Bihan livre du Momento à la place du Fuego des fiches. Même ligne (quantités gardées),
 // nom Momento et dernier prix facturé de la référence Momento.
