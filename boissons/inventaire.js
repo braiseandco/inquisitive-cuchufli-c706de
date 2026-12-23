@@ -222,6 +222,45 @@ function invDetail(p) {
   }
   return invParCaisse(p) && l.c ? `<div class="m">${cuiQty(l.c)} × ${invParCaisse(p)}${l.b ? ' + ' + cuiQty(l.b) : ''}</div>` : '';
 }
+// Pages composées ligne par ligne : le découpage de html2pdf dérivait et coupait les lignes au milieu
+function invPaginer(doc) {
+  const max = Math.floor(718 * 273 / 190), pages = [];
+  let page, corps;
+  const nouvelle = () => { page = doc.createElement('div'); page.className = 'page'; doc.body.appendChild(page); pages.push(page); };
+  const deborde = () => page.getBoundingClientRect().height > max;
+  const ouvre = (table, entete) => {
+    const t = table.cloneNode(false); corps = doc.createElement('tbody');
+    corps.appendChild(entete.cloneNode(true)); t.appendChild(corps); page.appendChild(t);
+    return t;
+  };
+  const blocs = [...doc.body.children];
+  nouvelle();
+  let titre = null;
+  blocs.forEach(el => {
+    if (el.tagName !== 'TABLE') {
+      page.appendChild(el);
+      if (el.tagName === 'H2') titre = el;
+      else if (deborde()) { nouvelle(); page.appendChild(el); }
+      return;
+    }
+    const [entete, ...lignes] = el.rows, groupes = lignes.map(l => [l]);
+    // Le sous-total reste avec la dernière ligne, le titre du fournisseur avec la première
+    if (groupes.length > 1) groupes.push(groupes.splice(-2).flat());
+    let t = ouvre(el, entete);
+    groupes.forEach((g, i) => {
+      g.forEach(l => corps.appendChild(l));
+      if (!deborde()) return;
+      g.forEach(l => l.remove());
+      if (!i) t.remove();
+      nouvelle();
+      if (!i && titre) page.appendChild(titre);
+      t = ouvre(el, entete);
+      g.forEach(l => corps.appendChild(l));
+    });
+    el.remove(); titre = null;
+  });
+  return pages;
+}
 async function invPdf() {
   const all = invProds(), total = invTotal(all);
   const blocs = invSups().map(s => ({ s, ps: all.filter(p => p.fournisseur_id === s.id && invLigne(p.id).q) })).filter(b => b.ps.length);
@@ -241,7 +280,8 @@ async function invPdf() {
     h2 { font-size: 10pt; margin: 12px 0 4px; padding-bottom: 3px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; }
     h2 small { color: #ff6b00; font-size: 7.8pt; letter-spacing: .22em; margin-right: 8px; }
     table { width: 100%; border-collapse: collapse; } th { text-align: left; font-size: 7.3pt; color: #777; font-weight: 600; letter-spacing: .05em; padding: 3px 4px; border-bottom: 1px solid #ddd; }
-    td { padding: 3px 4px; border-bottom: 1px solid #f0f0f0; vertical-align: top; } tr { page-break-inside: avoid; }
+    td { padding: 3px 4px; border-bottom: 1px solid #f0f0f0; vertical-align: top; } .page { display: flow-root; width: 718px; background: #fff; } .page > h2:first-child { margin-top: 0; }
+    .det { table-layout: fixed; } .det th:nth-child(1) { width: 48%; } .det th:nth-child(2) { width: 24%; }
     .r { text-align: right; white-space: nowrap; } .m { color: #888; font-size: 7.5pt; } .tot td { font-weight: 700; border-top: 1px solid #ccc; border-bottom: 0; }
     .warn { color: #c25400; }
   </style></head><body>
@@ -254,7 +294,7 @@ async function invPdf() {
       <tr class="tot"><td>Total</td><td class="r">${blocs.reduce((n, b) => n + b.ps.length, 0)}</td><td class="r">${eur(total)}</td></tr></table>
     ${sansPrix ? `<p class="warn">${sansPrix} produit${sansPrix > 1 ? 's' : ''} compté${sansPrix > 1 ? 's' : ''} sans prix : non valorisé${sansPrix > 1 ? 's' : ''}.</p>` : ''}
     ${blocs.map((b, i) => `<h2><span><small>${String(i + 1).padStart(2, '0')}</small>${cuiEsc(b.s.nom)}</span><span>${eur(invTotal(b.ps))} HT</span></h2>
-      <table><tr><th>Produit</th><th class="r">Quantité</th><th class="r">Prix unitaire HT</th><th class="r">Valeur HT</th></tr>
+      <table class="det"><tr><th>Produit</th><th class="r">Quantité</th><th class="r">Prix unitaire HT</th><th class="r">Valeur HT</th></tr>
       ${b.ps.map(p => { const pr = invPrix(p); return `<tr><td>${cuiEsc(invNom(p))}${p.conditionnement ? `<div class="m">${cuiEsc(p.conditionnement)}${invFilet(p) ? ` · ${eur(invPrixSaisi(p))} / kg × ${invFilet(p) * 1000} g` : ''}</div>` : ''}</td><td class="r">${cuiQty(invLigne(p.id).q)} ${cuiEsc(invUnite(p))}${invDetail(p)}</td><td class="r">${pr != null ? eur(pr) : '<span class="warn">—</span>'}</td><td class="r">${pr != null ? eur(invValeur(p)) : ''}</td></tr>`; }).join('')}
       <tr class="tot"><td colspan="3">Sous-total ${cuiEsc(b.s.nom)}</td><td class="r">${eur(invTotal(b.ps))}</td></tr></table>`).join('')}
   </body></html>`;
@@ -265,25 +305,24 @@ async function invPdf() {
   document.body.appendChild(f);
   try {
     const doc = f.contentDocument; doc.open(); doc.write(html); doc.close();
-    await new Promise((ok, ko) => {
+    const charge = src => new Promise((ok, ko) => {
       const s = doc.createElement('script');
-      s.src = 'https://cdn.jsdelivr.net/npm/html2pdf.js@0.14.0/dist/html2pdf.bundle.min.js';
+      s.src = 'https://cdn.jsdelivr.net/npm/' + src;
       s.onload = ok; s.onerror = () => ko(new Error('bibliothèque PDF injoignable'));
       doc.head.appendChild(s);
     });
+    await Promise.all([charge('html2canvas@1.4.1/dist/html2canvas.min.js'), charge('jspdf@2.5.1/dist/jspdf.umd.min.js')]);
     await Promise.all([...doc.images].map(im => im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; })));
-    // Options recréées dans le cadre : html2pdf teste « instanceof Array », faux pour un tableau de la page parente
-    const opts = f.contentWindow.JSON.parse(JSON.stringify({
-      margin: [10, 10, 14, 10], image: { type: 'jpeg', quality: 0.95 }, html2canvas: { scale: 2 },
-      pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', 'h2'] }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-    }));
-    const blob = await f.contentWindow.html2pdf().set(opts).from(doc.body).toPdf().get('pdf').then(pdf => {
-      const n = pdf.internal.getNumberOfPages();
-      for (let i = 1; i <= n; i++) {
-        pdf.setPage(i); pdf.setFontSize(7.5); pdf.setTextColor(52);
-        pdf.text('ARP BIGANOS · ' + titre, 10, 289); pdf.text(`Page ${i} / ${n}`, 200, 289, { align: 'right' });
-      }
-    }).outputPdf('blob');
+    const win = f.contentWindow, pages = invPaginer(doc), n = pages.length;
+    const pdf = new win.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+    for (let i = 0; i < n; i++) {
+      const c = await win.html2canvas(pages[i], { scale: 2, backgroundColor: '#ffffff' });
+      if (i) pdf.addPage();
+      pdf.addImage(c.toDataURL('image/jpeg', 0.95), 'JPEG', 10, 10, 190, 190 * c.height / c.width);
+      pdf.setFontSize(7.5); pdf.setTextColor(52);
+      pdf.text('ARP BIGANOS · ' + titre, 10, 289); pdf.text(`Page ${i + 1} / ${n}`, 200, 289, { align: 'right' });
+    }
+    const blob = pdf.output('blob');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = `inventaire-${INV.row.date_inventaire}.pdf`;
     document.body.appendChild(a); a.click(); a.remove();
