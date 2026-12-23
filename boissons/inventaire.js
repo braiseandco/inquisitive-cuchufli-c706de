@@ -17,7 +17,8 @@ function invParCaisse(p) {
 // Comptés à la pièce dans l'inventaire seulement : la fiche, les commandes et les factures restent au colis
 const INV_PIECES = {
   'e8c3ac92-0c13-4e7e-9c8c-65044895b6a7': 24, // Gaufre de Bruxelles, carton de 24
-  '83a4c8f7-d8b6-40a2-b7c9-290b2cf0876b': 10  // Tarte tatin, boîte de 10
+  '83a4c8f7-d8b6-40a2-b7c9-290b2cf0876b': 10, // Tarte tatin, boîte de 10
+  '585d968a-1a40-4afd-bb19-577112e9699a': 27  // Moelleux au chocolat, carton de 27
 };
 const invParPiece = p => INV_PIECES[p.id] || 0;
 // Comptés au filet mais au prix du kilo (affiché et saisi au kilo) : poids moyen d'un filet, en kg
