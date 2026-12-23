@@ -59,8 +59,8 @@ const invSachets = p => INV_SACHETS[p.id] || 0;
 // Nom affiché dans l'inventaire seulement : la fiche et les commandes gardent le leur
 const INV_NOMS = { '353f01b9-425a-47d0-9162-39339429c390': 'Perles assorties (Chatine)' };
 const invNom = p => INV_NOMS[p.id] || (INV_MOMENTO[p.id] ? p.nom.replace('Fuego', 'Momento') : p.nom);
-// Boissons : comptées en cave puis au bar. l.c + l.b (caisses + bouteilles) ou l.v = cave, l.r = bar, l.s = sachets, l.q = total
-const INV_BAR = ['Le Bihan', 'Les Platins', 'Carniato', 'Cocktails Express', 'Café Richard'];
+// Boissons et saucissons Keesbo : comptés en cave puis au bar. l.c + l.b (caisses + bouteilles) ou l.v = cave, l.r = bar, l.s = sachets, l.q = total
+const INV_BAR = ['Le Bihan', 'Les Platins', 'Carniato', 'Cocktails Express', 'Café Richard', 'Keesbo'];
 const invBar = p => INV_BAR.includes((CUI.sups.find(s => s.id === p.fournisseur_id) || {}).nom);
 function invUnite(p) {
   if (invFilet(p)) return 'filet(s)';
