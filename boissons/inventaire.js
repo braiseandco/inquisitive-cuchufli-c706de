@@ -24,7 +24,21 @@ const invParPiece = p => INV_PIECES[p.id] || 0;
 const INV_FILETS = { '341d2362-5369-4e9b-9cbd-e344be0e1e6a': 0.45 }; // Filet de canard DS, calibre 400/500 g
 const invFilet = p => INV_FILETS[p.id] || 0;
 // Absents de l'inventaire, mais toujours commandables
-const INV_HORS = ['28d871f4-f6ec-486a-8e8f-5498ae8abd35']; // Cailles
+const INV_HORS = [
+  '28d871f4-f6ec-486a-8e8f-5498ae8abd35', // Cailles
+  '79850589-99c0-4c2f-ab78-64417748bf28', // Sirop Grenadine Momento : doublon, compté sur la ligne ci-dessous
+  '8c2971d6-dc75-44b8-bd4a-810de68c3054'  // Sirop Pêche Momento : idem
+];
+// Sirops : Le Bihan livre du Momento à la place du Fuego des fiches. Même ligne (quantités gardées),
+// nom Momento et dernier prix facturé de la référence Momento.
+const INV_MOMENTO = {
+  'd0aafda1-6a56-4613-9dd5-6a50dbd8f9cf': '708459', // Sucre de canne
+  '0e503721-010b-4b9f-b8cc-8a7ea2fcd1c9': '708453', // Menthe verte
+  'a58fa11f-c5e1-41f4-8b56-a4032bb6611b': '708447', // Citron
+  '949f7a69-c003-4bd8-bcde-8bcde01315c7': '708448', // Fraise
+  'ac36f807-cf3a-430e-8dea-321ad590ed62': '708450', // Grenadine
+  '1677a96b-1c27-4130-a76f-b6e46404ed34': '708458'  // Pêche
+};
 // Thés et tisanes : boîtes pleines + sachets de la boîte entamée (l.s), valorisés en fraction de boîte
 const INV_SACHETS = {
   '16d06e47-c218-482d-bca6-bb75b8113007': 40, // Darjeeling
@@ -35,7 +49,7 @@ const INV_SACHETS = {
 const invSachets = p => INV_SACHETS[p.id] || 0;
 // Nom affiché dans l'inventaire seulement : la fiche et les commandes gardent le leur
 const INV_NOMS = { '353f01b9-425a-47d0-9162-39339429c390': 'Perles assorties (Chatine)' };
-const invNom = p => INV_NOMS[p.id] || p.nom;
+const invNom = p => INV_NOMS[p.id] || (INV_MOMENTO[p.id] ? p.nom.replace('Fuego', 'Momento') : p.nom);
 // Boissons : comptées en cave puis au bar. l.c + l.b (caisses + bouteilles) ou l.v = cave, l.r = bar, l.s = sachets, l.q = total
 const INV_BAR = ['Le Bihan', 'Les Platins', 'Carniato', 'Cocktails Express', 'Café Richard'];
 const invBar = p => INV_BAR.includes((CUI.sups.find(s => s.id === p.fournisseur_id) || {}).nom);
@@ -63,6 +77,7 @@ const invLigne = id => INV.row.lignes[id] || {};
 function invAchat(p) {
   const a = INV.achats[p.id], cat = p.prix != null ? +p.prix : null;
   if (!a || !cat) return null;
+  if (INV_MOMENTO[p.id]) return { prix: Math.round(a.prix_base * 1000) / 1000, date: a.date_livraison };
   const t = p.nom + ' ' + (p.conditionnement || ''), fs = [1, +p.poids_kg, +p.facture_qte];
   for (const m of t.matchAll(/(\d+(?:[.,]\d+)?)\s*(?:kg|l|pces?|pi[eè]ces)\b/gi)) fs.push(+m[1].replace(',', '.'));
   for (const m of t.matchAll(/\b(\d)k(\d)\b/gi)) fs.push(+(m[1] + '.' + m[2]));
@@ -77,7 +92,7 @@ const invPrixSaisi = p => {
   const pr = a && a.prix ? a.prix : (p.prix != null ? +p.prix : null), n = invParPiece(p);
   return pr != null && n ? Math.round(pr / n * 10000) / 10000 : pr;
 };
-const invChange = p => { const a = invAchat(p); return a && (a.douteux || Math.abs(a.prix - p.prix) > p.prix * 0.01) ? a : null; };
+const invChange = p => { if (INV_MOMENTO[p.id]) return null; const a = invAchat(p); return a && (a.douteux || Math.abs(a.prix - p.prix) > p.prix * 0.01) ? a : null; };
 const invValeur = p => { const q = invLigne(p.id).q, pr = invPrix(p); return q && pr != null ? q * pr : 0; };
 const invValTxt = p => invLigne(p.id).q && invPrix(p) != null ? '= ' + cuiEur(invValeur(p)) : '';
 const invTotal = prods => prods.reduce((t, p) => t + invValeur(p), 0);
@@ -96,6 +111,8 @@ async function invShow() {
       rows.filter(a => !/gratuit/i.test(a.designation || '')).forEach(a => { if (!INV.achats[a.produit_id]) INV.achats[a.produit_id] = a; });
       if (rows.length < 1000) break;
     }
+    const mom = await cuiGET(`cmd_achats?type=eq.produit&fournisseur_id=eq.53f147da-e52d-4709-8555-36a606167d79&reference=in.(${Object.values(INV_MOMENTO).join(',')})&prix_base=gt.0&select=reference,designation,date_livraison,prix_base&order=date_livraison.desc`);
+    for (const id in INV_MOMENTO) { const a = mom.find(x => x.reference === INV_MOMENTO[id] && !/gratuit/i.test(x.designation || '')); if (a) INV.achats[id] = a; }
   } catch (e) { console.error(e); return cuiToast('Inventaire : erreur de connexion'); }
   ['cui-home', 'cui-sup', 'cui-hist', 'cui-fact'].forEach(id => cui$(id).classList.add('hidden'));
   cui$('cui-inv').classList.remove('hidden');
